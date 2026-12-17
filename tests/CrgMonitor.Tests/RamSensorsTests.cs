@@ -141,6 +141,23 @@ public class RamSensorsTests
     }
 
     [Fact]
+    public void One_silent_module_keeps_its_value_for_a_while_and_the_others_go_on()
+    {
+        var bus = new Bus();
+        bus.Add(0x51, 40);
+        bus.Add(0x53, 45);
+        var sensors = new RamSensors(bus.Read);
+        sensors.Update(0);
+        bus.Registers.Remove((0x53, 0x31));
+        bus.Heat(0x51, 41);
+        Assert.Equal(45, sensors.Update(10_000));
+        Assert.Equal([null, 41, null, 45, null, null, null, null], sensors.BySlot);
+        for (long now = 20_000; now <= 60_000; now += 10_000) Assert.Equal(45, sensors.Update(now));
+        Assert.Equal(41, sensors.Update(70_000));
+        Assert.Equal([null, 41, null, null, null, null, null, null], sensors.BySlot);
+    }
+
+    [Fact]
     public void A_zero_reading_is_not_a_temperature()
     {
         var bus = new Bus();

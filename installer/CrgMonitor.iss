@@ -159,6 +159,8 @@ end;
 
 procedure InitializeWizard;
 begin
+  // The service has the rights of the system. In a folder given by /DIR anybody could be able to replace its program.
+  WizardForm.DirEdit.Text := ExpandConstant('{commonpf64}\CRG Monitor');
   DownloadPage := CreateDownloadPage(SetupMessage(msgWizardPreparing), SetupMessage(msgPreparingDesc), nil);
 end;
 

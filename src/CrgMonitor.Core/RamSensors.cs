@@ -29,7 +29,8 @@ public sealed class RamSensors(RamSensors.ReadRegister read)
 
     private readonly List<byte> _addresses = [];
     private int _attemptsLeft = SearchAttempts;
-    private long _nextAccess = long.MinValue, _nextSearch = long.MinValue, _lastSuccess;
+    private readonly long[] _readAt = new long[SlotCount];
+    private long _nextAccess = long.MinValue, _nextSearch = long.MinValue;
     private double? _last;
 
     public IReadOnlyList<byte> Addresses => _addresses;
@@ -56,10 +57,14 @@ public sealed class RamSensors(RamSensors.ReadRegister read)
 
         _nextAccess = nowMs + ReadEveryMs;
         var slots = new double?[SlotCount];
-        foreach (byte address in _addresses) slots[address % SlotCount] = Read(address);
-
-        if (slots.Max() is double hottest) (_last, BySlot, _lastSuccess) = (hottest, slots, nowMs);
-        else if (nowMs - _lastSuccess > KeepMs) (_last, BySlot) = (null, null);
+        foreach (byte address in _addresses)
+        {
+            int slot = address % SlotCount;
+            if (Read(address) is double celsius) (slots[slot], _readAt[slot]) = (celsius, nowMs);
+            else if (nowMs - _readAt[slot] <= KeepMs) slots[slot] = BySlot?[slot]; // Another program may be using the bus just now.
+        }
+        _last = slots.Max();
+        BySlot = _last is null ? null : slots;
         return _last;
     }
 

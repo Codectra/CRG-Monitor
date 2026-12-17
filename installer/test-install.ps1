@@ -10,8 +10,9 @@ function Confirm-Works {
 }
 
 Write-Host '== First installation'
-Start-Setup $setup '/LANG=sk', '/TASKS=pawnio', '/LOG=artifacts\install.log'
+Start-Setup $setup '/LANG=sk', '/TASKS=pawnio', '/LOG=artifacts\install.log', '/DIR=C:\Elsewhere'
 Confirm-Works
+Confirm-That 'the service cannot be put into another folder' { -not (Test-Path C:\Elsewhere) -and (Get-CimInstance Win32_Service -Filter "Name='CrgMonitorTemp'").PathName -eq "`"$folder\CrgMonitorTemp.exe`"" }
 Confirm-That 'PawnIO is installed' { Test-Path $pawnIo }
 & "$folder\CrgMonitorTemp.exe" --once
 
