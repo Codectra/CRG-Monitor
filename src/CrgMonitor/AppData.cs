@@ -17,17 +17,20 @@ internal static class SettingsStore
     private const int ReadAttempts = 20;
     private static readonly string FilePath = Path.Combine(AppData.Folder, "settings.ini");
 
-    public static AppSettings Load()
+    public static AppSettings Load() => Load(() => Thread.Sleep(100));
+
+    internal static AppSettings Load(Action wait)
     {
         for (int attemptsLeft = ReadAttempts; ; attemptsLeft--)
         {
             try { return File.Exists(FilePath) ? AppSettings.Parse(File.ReadAllText(FilePath)) : new(); }
             // Defaults would replace the settings with the next change, so wait for whoever is using the file.
-            catch (IOException) when (attemptsLeft > 0) { Thread.Sleep(100); }
+            catch (IOException) when (attemptsLeft > 0) { wait(); }
             catch (Exception e)
             {
                 ErrorLog.Write(e);
-                return new();
+                // There are settings, only unreadable now. Nothing that belongs to the first start may be saved over them.
+                return new() { FirstRunDone = true, DiskOffered = true };
             }
         }
     }
