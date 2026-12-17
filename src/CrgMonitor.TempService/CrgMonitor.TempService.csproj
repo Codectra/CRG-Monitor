@@ -2,6 +2,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <AssemblyName>CrgMonitorTemp</AssemblyName>
+    <ApplicationIcon>../CrgMonitor/app.ico</ApplicationIcon>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <PublishAot>true</PublishAot>
     <OptimizationPreference>Size</OptimizationPreference>

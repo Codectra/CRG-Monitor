@@ -1,3 +1,5 @@
+<img src="docs/images/icon.svg" alt="" width="72" align="right">
+
 # CRG Monitor
 
 [![Tests](https://github.com/Codectra/CRG-Monitor/actions/workflows/tests.yml/badge.svg)](https://github.com/Codectra/CRG-Monitor/actions/workflows/tests.yml)
