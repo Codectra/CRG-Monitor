@@ -1,0 +1,17 @@
+# The PawnIO driver is not watched here. Its version and checksum are in installer/CrgMonitor.iss.
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /tests/CrgMonitor.Tests
+    schedule:
+      interval: monthly
+    groups:
+      test-packages:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
