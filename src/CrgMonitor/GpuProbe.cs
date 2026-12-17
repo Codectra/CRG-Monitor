@@ -12,7 +12,7 @@ internal sealed unsafe class GpuProbe : IDisposable
     private const int QueryRegistryInfo = 8, QuerySegmentSize = 3, QueryPerfData = 62;
     private const int StatisticsAdapter = 0, StatisticsNode = 5;
     private const int StatisticsSize = 808, ResultOffset = 24, NodeIdOffset = 800, MaxNodes = 64;
-    private const long RediscoverMs = 10_000;
+    private const long RediscoverMs = 10_000, RecheckMs = 60_000;
 
     private sealed class Adapter(uint handle, uint luidLow, int luidHigh, int nodes, ulong memory)
     {
@@ -26,7 +26,8 @@ internal sealed unsafe class GpuProbe : IDisposable
     private Adapter[] _adapters = [];
     private double?[] _loads = [];
     private int _primary;
-    private long _nextDiscovery;
+    private long _nextDiscovery, _nextRecheck;
+    private HashSet<(uint, int)> _seen = [];
 
     /// <summary>Forgets everything, for example after the PC wakes up.</summary>
     public void Reset()
@@ -40,10 +41,13 @@ internal sealed unsafe class GpuProbe : IDisposable
 
     public (double? Load, double? Temperature) Read()
     {
+        // A graphics card can appear later than the integrated one, for example after its driver was installed.
+        if (_adapters.Length > 0 && Environment.TickCount64 >= _nextRecheck && AdaptersChanged()) Reset();
         if (_adapters.Length == 0)
         {
             if (Environment.TickCount64 < _nextDiscovery) return default;
             _nextDiscovery = Environment.TickCount64 + RediscoverMs;
+            _nextRecheck = Environment.TickCount64 + RecheckMs;
             Discover();
             if (_adapters.Length == 0) return default;
         }
@@ -60,23 +64,37 @@ internal sealed unsafe class GpuProbe : IDisposable
         return (_loads[shown], ReadTemperature(_adapters[shown]));
     }
 
-    private void Discover()
+    private bool AdaptersChanged()
+    {
+        _nextRecheck = Environment.TickCount64 + RecheckMs;
+        var infos = Enumerate();
+        foreach (var info in infos) Native.D3DKMTCloseAdapter(info.Handle);
+        return !_seen.SetEquals(infos.Select(info => (info.LuidLow, info.LuidHigh)));
+    }
+
+    /// <summary>Every handle has to be closed.</summary>
+    private static D3dAdapterInfo[] Enumerate()
     {
         var request = new D3dEnumAdapters();
-        if (Native.D3DKMTEnumAdapters2(ref request) != 0 || request.Count is 0 or > 64) return;
+        if (Native.D3DKMTEnumAdapters2(ref request) != 0 || request.Count is 0 or > 64) return [];
         var infos = new D3dAdapterInfo[request.Count];
         fixed (D3dAdapterInfo* p = infos)
         {
             request.Adapters = p;
-            if (Native.D3DKMTEnumAdapters2(ref request) != 0) return;
+            if (Native.D3DKMTEnumAdapters2(ref request) != 0) return [];
         }
+        return infos[..(int)Math.Min(request.Count, infos.Length)];
+    }
 
+    private void Discover()
+    {
+        var infos = Enumerate();
+        _seen = infos.Select(info => (info.LuidLow, info.LuidHigh)).ToHashSet();
         var found = new List<Adapter>();
         byte* statistics = stackalloc byte[StatisticsSize];
         byte* name = stackalloc byte[2080];
-        for (int i = 0; i < request.Count; i++)
+        foreach (var info in infos)
         {
-            var info = infos[i];
             // Virtual display adapters and the software renderer have no readable name, real GPUs do.
             bool real = Query(info.Handle, QueryRegistryInfo, name, 2080)
                 && QueryStatistics(statistics, StatisticsAdapter, info.LuidLow, info.LuidHigh, 0);

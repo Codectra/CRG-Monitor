@@ -13,6 +13,7 @@
   <ItemGroup>
     <!-- Without a limit the GC sizes its budget by the CPU cache, which on X3D chips means tens of MB. -->
     <RuntimeHostConfigurationOption Include="System.GC.HeapHardLimit" Value="16777216" />
+    <InternalsVisibleTo Include="CrgMonitor.Tests" />
     <ProjectReference Include="../CrgMonitor.Core/CrgMonitor.Core.csproj" />
   </ItemGroup>
 </Project>

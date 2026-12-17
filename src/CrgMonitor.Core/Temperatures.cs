@@ -12,11 +12,22 @@ public readonly record struct Temperatures(double? Cpu, double? Ram, double?[]? 
 /// <summary>Turns raw sensor registers into °C. Implausible values become null.</summary>
 public static class SensorDecoder
 {
-    public static double? Ryzen(uint register)
+    /// <summary>Models whose register is higher than the real temperature, so that their fans start earlier. The same table is in the k10temp driver of Linux.</summary>
+    private static readonly (string Model, int Offset)[] RaisedRyzens =
+    [
+        ("Ryzen 5 1600X", 20), ("Ryzen 7 1700X", 20), ("Ryzen 7 1800X", 20), ("Ryzen 7 2700X", 10),
+        ("Ryzen Threadripper 19", 27), ("Ryzen Threadripper 29", 27),
+    ];
+
+    /// <param name="processor">Full name of the processor.</param>
+    public static double? Ryzen(uint register, string processor = "")
     {
         double celsius = (register >> 21) * 0.125;
         bool shiftedRange = (register & 1u << 19) != 0 || (register >> 16 & 3) == 3;
-        return Plausible(shiftedRange ? celsius - 49 : celsius);
+        if (shiftedRange) celsius -= 49;
+        foreach (var (model, offset) in RaisedRyzens)
+            if (processor.Contains(model, StringComparison.Ordinal)) celsius -= offset;
+        return Plausible(celsius);
     }
 
     /// <summary>Register MR49:MR50 of a DDR5 module: bits 2 to 12 hold a signed value in quarters of a degree.</summary>

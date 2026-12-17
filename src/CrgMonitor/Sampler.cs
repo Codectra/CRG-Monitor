@@ -30,20 +30,26 @@ internal sealed unsafe class Sampler : IDisposable
     private volatile bool _reset, _stop;
     private volatile int _intervalMs;
     private CpuTimes? _cpuTimes;
+    private readonly string _section;
     private nint _tempMapping;
     private byte* _tempView;
 
-    public Sampler(int intervalMs, Action<Snapshot> onSample)
+    /// <param name="section">The shared memory of the temperature service.</param>
+    public Sampler(int intervalMs, Action<Snapshot> onSample, string section = TemperatureFrame.SectionName)
     {
-        _intervalMs = intervalMs;
-        _onSample = onSample;
+        (_intervalMs, _onSample, _section) = (intervalMs, onSample, section);
         _thread = new Thread(Run, 256 * 1024) { IsBackground = true, Name = "Sampler" };
         _thread.Start();
     }
 
     public int IntervalMs
     {
-        set { _intervalMs = value; _wake.Set(); }
+        set
+        {
+            if (value == _intervalMs) return;
+            _intervalMs = value;
+            _wake.Set();
+        }
     }
 
     /// <summary>Discards all baselines, for example after the PC wakes up.</summary>
@@ -67,7 +73,7 @@ internal sealed unsafe class Sampler : IDisposable
         int wait = FirstSampleMs;
         while (true)
         {
-            _wake.WaitOne(wait);
+            bool woken = _wake.WaitOne(wait);
             if (_stop) break;
             if (_reset)
             {
@@ -78,7 +84,8 @@ internal sealed unsafe class Sampler : IDisposable
                 wait = FirstSampleMs;
                 continue;
             }
-            _onSample(Sample());
+            // After a change of the interval only wait again. Loads measured over a few milliseconds would be nonsense.
+            if (!woken) _onSample(Sample());
             wait = _intervalMs;
         }
         _gpu.Dispose();
@@ -126,7 +133,7 @@ internal sealed unsafe class Sampler : IDisposable
     {
         if (_tempView == null)
         {
-            _tempMapping = Native.OpenFileMappingW(FileMapRead, false, TemperatureFrame.SectionName);
+            _tempMapping = Native.OpenFileMappingW(FileMapRead, false, _section);
             if (_tempMapping == 0) return default;
             // Zero maps everything there is. An older service has a shorter frame, but Windows maps whole pages and the rest is zero.
             _tempView = Native.MapViewOfFile(_tempMapping, FileMapRead, 0, 0, 0);

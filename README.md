@@ -1,6 +1,7 @@
 # CRG Monitor
 
 [![Tests](https://github.com/Codectra/CRG-Monitor/actions/workflows/tests.yml/badge.svg)](https://github.com/Codectra/CRG-Monitor/actions/workflows/tests.yml)
+[![Coverage](https://github.com/Codectra/CRG-Monitor/blob/badges/coverage.svg?raw=true)](https://github.com/Codectra/CRG-Monitor/actions/workflows/tests.yml)
 
 A small, light monitor for the Windows 11 taskbar. It shows the load and temperature of the CPU, GPU and RAM right on the taskbar, next to the tray arrow, so you never have to open anything to see them.
 
@@ -61,7 +62,7 @@ Not supported: Windows 10, temperatures of Intel processors, and liquid coolers 
 - `CrgMonitorTemp.exe` is a small Windows service that reads the temperatures which need the driver. It publishes them in shared memory that the app can only read, and it accepts no commands.
 - The service only reads sensors. The motherboard chip also controls fans and pumps, so a test makes sure that the service never writes to its value registers.
 
-Some anti-cheat systems are known to object to low-level drivers such as PawnIO. If a game complains, uninstall PawnIO. CRG Monitor keeps working without those temperatures.
+Some anti-cheat systems are known to object to low-level drivers such as PawnIO. If a game complains, uninstall PawnIO and restart Windows. CRG Monitor keeps working without those temperatures.
 
 ## Building
 
@@ -78,8 +79,8 @@ This runs the tests and creates `artifacts\CrgMonitorSetup.exe`. Without Inno Se
 | `src/CrgMonitor` | the app: strip, menu, GPU and drive sensors |
 | `src/CrgMonitor.TempService` | the temperature service |
 | `src/CrgMonitor.Core` | layout, colors, settings and sensor decoding without Windows calls |
-| `tests` | unit tests |
-| `installer` | the installer script |
+| `tests` | tests of all three parts. They use a pretend driver and a pretend taskbar, so they change nothing on your computer |
+| `installer` | the installer script and its check, which runs only on the clean computers of GitHub Actions |
 | `docs/superpowers` | design notes, in Slovak |
 
 The translations were not checked by native speakers. Corrections are welcome, the menu texts are in [MenuTexts.cs](src/CrgMonitor.Core/MenuTexts.cs) and the installer messages in [CrgMonitor.iss](installer/CrgMonitor.iss).

@@ -46,6 +46,12 @@ internal static unsafe partial class ServiceNative
     public static partial nint CreateFileMappingW(nint file, in SecurityAttributes security, uint protect, uint sizeHigh, uint sizeLow, string name);
     [LibraryImport("kernel32", SetLastError = true)]
     public static partial byte* MapViewOfFile(nint mapping, uint access, uint offsetHigh, uint offsetLow, nuint size);
+    [LibraryImport("kernel32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool UnmapViewOfFile(byte* view);
+    [LibraryImport("kernel32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool CloseHandle(nint handle);
     [LibraryImport("kernel32", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
     public static partial nint CreateMutexW(in SecurityAttributes security, [MarshalAs(UnmanagedType.Bool)] bool owned, string name);
     [LibraryImport("kernel32")]

@@ -198,7 +198,7 @@ begin
   Log(Format('%s %s: %d', [FileName, Parameters, Result]));
 end;
 
-// Closes every running strip, also one that was started from another folder. Only one can run at a time.
+// Closes the running strip, also one that was started from another folder.
 procedure CloseStrip;
 var
   Window: HWND;
@@ -212,6 +212,8 @@ begin
     Sleep(250);
   end;
   if Attempt > 1 then Sleep(500); // The window is gone a moment before the process.
+  // Windows of other signed-in users cannot be found from here, but their strips would keep the file locked.
+  RunHidden('taskkill.exe', '/F /IM CrgMonitor.exe');
 end;
 
 // Frees the files before they are replaced by a newer version. Unlike sc, net waits until the service has really stopped.
@@ -251,6 +253,17 @@ begin
       ShellExecAsOriginalUser('open', 'https://pawnio.eu/', '', '', SW_SHOWNORMAL, ewNoWait, Error);
 end;
 
+// The person who confirms the removal as an administrator does not have to be the one who uses the strip.
+procedure RemoveAutostart;
+var
+  Users: TArrayOfString;
+  I: Integer;
+begin
+  if RegGetSubkeyNames(HKEY_USERS, '', Users) then
+    for I := 0 to GetArrayLength(Users) - 1 do
+      RegDeleteValue(HKEY_USERS, Users[I] + '\Software\Microsoft\Windows\CurrentVersion\Run', 'CrgMonitor');
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Code: Integer;
@@ -258,6 +271,7 @@ begin
   if CurUninstallStep <> usUninstall then Exit;
   Exec(ExpandConstant('{app}\CrgMonitor.exe'), '--uninstall', '', SW_HIDE, ewWaitUntilTerminated, Code); // turns off autostart
   CloseStrip;
+  RemoveAutostart;
   RunHidden('net.exe', 'stop {#Service}');
   RunHidden('sc.exe', 'delete {#Service}');
 end;

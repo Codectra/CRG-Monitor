@@ -104,8 +104,8 @@ public static class SensorId
     };
 
     /// <summary>Everything that can be read right now, in the order in which the menu offers it.</summary>
-    /// <param name="disks">Models of disks with their temperatures.</param>
-    public static SensorReading[] Collect(Temperatures service, double? gpu, IEnumerable<(string Model, double Celsius)> disks)
+    /// <param name="disks">Models of disks with their temperatures, always in the same order.</param>
+    public static SensorReading[] Collect(Temperatures service, double? gpu, IEnumerable<(string Model, double? Celsius)> disks)
     {
         var all = new List<SensorReading>();
         void Add(string id, double? celsius, string? detail = null)
@@ -117,11 +117,12 @@ public static class SensorId
         Add(Ram, service.Ram);
         foreach (var (index, celsius) in (service.Slots ?? []).Index()) Add(Slot(index + 1), celsius);
         foreach (var (index, celsius) in (service.Board ?? []).Index()) Add(Board(index + 1), celsius, BoardSensors.SourceName(service.BoardSources?[index] ?? 0));
+        var used = new HashSet<string>();
         foreach (var (model, celsius) in disks)
         {
-            // Two disks of the same model need different ids.
+            // Two disks of the same model need different ids, also while one of them has no value.
             string id = Disk(model);
-            for (int copy = 2; all.Any(reading => reading.Id == id); copy++) id = Disk($"{model} #{ValueText.Number(copy)}");
+            for (int copy = 2; !used.Add(id); copy++) id = Disk($"{model} #{ValueText.Number(copy)}");
             Add(id, celsius);
         }
         return all.ToArray();

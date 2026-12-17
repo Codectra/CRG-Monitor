@@ -2,11 +2,34 @@ using System.Runtime.InteropServices;
 
 namespace CrgMonitor.TempService;
 
-/// <summary>One signed module loaded into the PawnIO driver, and the lock that monitoring tools share for its bus.</summary>
-internal sealed unsafe class PawnIoModule(string fileName, string lockName) : IDisposable
-{
-    public enum Result { Ok, Busy, Unavailable }
+internal enum ModuleResult { Ok, Busy, Unavailable }
 
+/// <summary>What the sensors need from a driver. Tests replace it, so that they never touch the hardware.</summary>
+internal interface IDriverModule : IDisposable
+{
+    /// <summary>False until the driver is installed. It can be installed any time later.</summary>
+    bool IsAvailable { get; }
+
+    /// <summary>Why the last use failed.</summary>
+    string? Problem { get; }
+
+    /// <summary>Holds the bus for several calls of Execute. Every success needs one Unlock on the same thread.</summary>
+    bool Lock();
+
+    void Unlock();
+
+    /// <summary>Runs a function of the module while holding the bus lock.</summary>
+    /// <param name="function">Name of the function, ending with a zero byte.</param>
+    ModuleResult Execute(ReadOnlySpan<byte> function, ReadOnlySpan<ulong> input, Span<ulong> output);
+
+    /// <summary>Closes the module. The next use opens it again, at most once in a few seconds.</summary>
+    void Close();
+}
+
+/// <summary>One signed module loaded into the PawnIO driver, and the lock that monitoring tools share for its bus.</summary>
+/// <param name="folder">Where PawnIO is, below Program Files.</param>
+internal sealed unsafe class PawnIoModule(string fileName, string lockName, string folder = "PawnIO") : IDriverModule
+{
     private const uint BusWaitMs = 200;
     private const long ReopenMs = 5000;
 
@@ -21,10 +44,8 @@ internal sealed unsafe class PawnIoModule(string fileName, string lockName) : ID
 
     public string? Problem { get; private set; }
 
-    /// <summary>False until PawnIO is installed. It can be installed any time later.</summary>
     public bool IsAvailable => _handle != 0 || Open();
 
-    /// <summary>Holds the bus for several calls of Execute. Every success needs one Unlock on the same thread.</summary>
     public bool Lock()
     {
         if (!IsAvailable) return false;
@@ -36,11 +57,9 @@ internal sealed unsafe class PawnIoModule(string fileName, string lockName) : ID
 
     public void Unlock() => ServiceNative.ReleaseMutex(_busLock);
 
-    /// <summary>Runs a function of the module while holding the bus lock.</summary>
-    /// <param name="function">Name of the function, ending with a zero byte.</param>
-    public Result Execute(ReadOnlySpan<byte> function, ReadOnlySpan<ulong> input, Span<ulong> output)
+    public ModuleResult Execute(ReadOnlySpan<byte> function, ReadOnlySpan<ulong> input, Span<ulong> output)
     {
-        if (!Lock()) return _handle == 0 ? Result.Unavailable : Result.Busy;
+        if (!Lock()) return _handle == 0 ? ModuleResult.Unavailable : ModuleResult.Busy;
         int result;
         nuint returned = 0;
         try
@@ -55,10 +74,9 @@ internal sealed unsafe class PawnIoModule(string fileName, string lockName) : ID
 
         bool ok = result >= 0;
         Problem = ok ? null : $"Reading failed, code 0x{result:X8}.";
-        return ok ? Result.Ok : Result.Unavailable;
+        return ok ? ModuleResult.Ok : ModuleResult.Unavailable;
     }
 
-    /// <summary>Closes the module. The next use opens it again, at most once in a few seconds.</summary>
     public void Close()
     {
         if (_handle != 0) ((delegate* unmanaged<nint, int>)NativeLibrary.GetExport(s_library, "pawnio_close"))(_handle);
@@ -76,7 +94,7 @@ internal sealed unsafe class PawnIoModule(string fileName, string lockName) : ID
             Problem = "The bus lock could not be created.";
             return false;
         }
-        string libraryPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "PawnIO", "PawnIOLib.dll");
+        string libraryPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), folder, "PawnIOLib.dll");
         if (s_library == 0 && !NativeLibrary.TryLoad(libraryPath, out s_library))
         {
             Problem = "PawnIO is not installed.";

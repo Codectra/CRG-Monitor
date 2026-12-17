@@ -1,0 +1,138 @@
+using CrgMonitor;
+
+public unsafe class StripRendererTests
+{
+    private static readonly Snapshot Values = new(37, 82, 45, [new("temp:cpu", 61), new("temp:gpu", 92), new("temp:ram", 44), new("disk:A", 50)]);
+    private static readonly Snapshot Nothing = new(null, null, null, []);
+
+    private static AppSettings Settings(StripStyle style, GraphStyle graph = GraphStyle.AreaLine)
+    {
+        var settings = new AppSettings { Style = style, Graph = graph };
+        settings.Add("disk:A", "SSD");
+        return settings;
+    }
+
+    private static History Wave(StripEntry entry)
+    {
+        var history = new History(240);
+        for (int i = 0; i < 240; i++) history.Add(50 + 50 * Math.Sin(i / 10.0));
+        return history;
+    }
+
+    private static Size Draw(StripRenderer renderer, AppSettings settings, Snapshot snapshot, int height = 72, uint dpi = 144, bool light = false) =>
+        renderer.Draw(settings, snapshot, Wave, height, 7680, dpi, light);
+
+    /// <summary>The pixels as Windows gets them.</summary>
+    private static uint[] Pixels(StripRenderer renderer, Size size)
+    {
+        var pixels = new uint[size.Width * size.Height];
+        var info = new BitmapInfoHeader { Size = 40, Width = size.Width, Height = -size.Height, Planes = 1, BitCount = 32 };
+        nint screen = Native.CreateCompatibleDC(0), bitmap = Native.CreateDIBSection(0, info, 0, out uint* bits, 0, 0);
+        nint original = Native.SelectObject(screen, bitmap);
+        Assert.True(Gdi.BitBlt(screen, 0, 0, size.Width, size.Height, renderer.Dc, 0, 0, 0xCC0020));
+        Native.GdiFlush();
+        new Span<uint>(bits, pixels.Length).CopyTo(pixels);
+        Native.SelectObject(screen, original);
+        Native.DeleteObject(bitmap);
+        Native.DeleteDC(screen);
+        return pixels;
+    }
+
+    public static TheoryData<StripStyle, int, uint, bool> EveryLook()
+    {
+        var all = new TheoryData<StripStyle, int, uint, bool>();
+        foreach (var style in Enum.GetValues<StripStyle>())
+            foreach (var (height, dpi) in ((int, uint)[])[(48, 96), (60, 120), (72, 144), (96, 192), (32, 96), (20, 144)])
+                foreach (bool light in (bool[])[false, true]) all.Add(style, height, dpi, light);
+        return all;
+    }
+
+    [Theory]
+    [MemberData(nameof(EveryLook))]
+    public void Every_look_draws_something_visible_with_correct_transparency(StripStyle style, int height, uint dpi, bool light)
+    {
+        using var renderer = new StripRenderer();
+        var size = Draw(renderer, Settings(style), Values, height, dpi, light);
+        Assert.Equal(height, size.Height);
+        Assert.InRange(size.Width, 20, 7680 * 4 / 10);
+        var pixels = Pixels(renderer, size);
+        Assert.True(pixels.Count(pixel => pixel >> 24 > 200) > 50, "There is no text.");
+        // Windows needs every channel multiplied by the opacity, and at least some opacity to send the clicks to the strip.
+        Assert.All(pixels, pixel =>
+        {
+            uint alpha = pixel >> 24;
+            Assert.True(alpha > 0 && (pixel >> 16 & 0xFF) <= alpha && (pixel >> 8 & 0xFF) <= alpha && (pixel & 0xFF) <= alpha, $"{pixel:X8}");
+        });
+    }
+
+    [Theory]
+    [InlineData(GraphStyle.Area)]
+    [InlineData(GraphStyle.Line)]
+    [InlineData(GraphStyle.Bars)]
+    [InlineData(GraphStyle.Blocks)]
+    public void Graph_types_look_different(GraphStyle graph)
+    {
+        using var renderer = new StripRenderer();
+        var usual = Pixels(renderer, Draw(renderer, Settings(StripStyle.Line), Values));
+        var other = Pixels(renderer, Draw(renderer, Settings(StripStyle.Line, graph), Values));
+        Assert.NotEqual(usual, other);
+    }
+
+    [Fact]
+    public void The_same_values_give_the_same_picture_and_the_same_place()
+    {
+        using var renderer = new StripRenderer();
+        var settings = Settings(StripStyle.Line);
+        var size = Draw(renderer, settings, Values);
+        var first = Pixels(renderer, size);
+        // The strip must not jump when values appear and disappear.
+        Assert.Equal(size, Draw(renderer, settings, Nothing));
+        Assert.NotEqual(first, Pixels(renderer, size));
+        Assert.Equal(size, Draw(renderer, settings, Values));
+        Assert.Equal(first, Pixels(renderer, size));
+    }
+
+    [Fact]
+    public void With_everything_hidden_there_is_still_a_dot_to_click_on()
+    {
+        var settings = new AppSettings();
+        foreach (var entry in settings.Entries.ToArray()) settings.Update(entry with { Visible = false });
+        using var renderer = new StripRenderer();
+        var size = Draw(renderer, settings, Values);
+        Assert.True(size.Width > 0);
+        Assert.Contains(Pixels(renderer, size), pixel => pixel >> 24 > 100);
+    }
+
+    [Fact]
+    public void Added_temperatures_are_drawn_by_their_own_limit()
+    {
+        var entry = new StripEntry("disk:A", Limit: 80, Name: "SSD");
+        Assert.Equal(LoadMath.TemperaturePercent(50, 80), StripRenderer.GraphPercent(entry, Values));
+        Assert.Null(StripRenderer.GraphPercent(entry, Nothing));
+        Assert.Equal([37, 82, 45], new AppSettings().Entries.Select(metric => StripRenderer.GraphPercent(metric, Values)));
+    }
+
+    [Fact]
+    public void Drawing_for_a_long_time_leaves_nothing_behind()
+    {
+        using var renderer = new StripRenderer();
+        void DrawAll()
+        {
+            foreach (var style in Enum.GetValues<StripStyle>())
+                foreach (uint dpi in (uint[])[96, 144]) Draw(renderer, Settings(style), Values, (int)dpi / 2, dpi);
+        }
+        DrawAll();
+        var before = Resources.Count();
+        for (int i = 0; i < 50; i++) DrawAll();
+        Assert.InRange(Resources.Count().Gdi, 0, before.Gdi + 15);
+        renderer.Dispose();
+        Assert.True(Resources.Count().Gdi < before.Gdi);
+    }
+}
+
+internal static partial class Gdi
+{
+    [System.Runtime.InteropServices.LibraryImport("gdi32")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    public static partial bool BitBlt(nint target, int x, int y, int width, int height, nint source, int sourceX, int sourceY, uint operation);
+}

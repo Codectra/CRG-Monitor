@@ -104,6 +104,31 @@ public class RamSensorsTests
     }
 
     [Fact]
+    public void A_module_missed_by_the_first_search_is_found_by_a_later_one()
+    {
+        var bus = new Bus();
+        bus.Add(0x51, 40);
+        var sensors = new RamSensors(bus.Read);
+        Assert.Equal(40, sensors.Update(0));
+        bus.Add(0x53, 45); // another program was using the bus before
+        Assert.Equal(40, sensors.Update(50_000));
+        Assert.Equal(45, sensors.Update(60_000));
+        Assert.Equal([0x51, 0x53], sensors.Addresses);
+    }
+
+    [Fact]
+    public void Searching_ends_also_when_some_modules_were_found()
+    {
+        var bus = new Bus();
+        bus.Add(0x51, 40);
+        var sensors = new RamSensors(bus.Read);
+        for (long now = 0; now <= 600_000; now += 1000) sensors.Update(now);
+        int reads = bus.Reads;
+        sensors.Update(700_000);
+        Assert.Equal(reads + 1, bus.Reads);
+    }
+
+    [Fact]
     public void Finds_a_module_that_answers_later()
     {
         var bus = new Bus();
