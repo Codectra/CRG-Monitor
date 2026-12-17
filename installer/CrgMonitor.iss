@@ -18,9 +18,13 @@ DisableDirPage=yes
 PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-MinVersion=10.0.22000
+; Windows 10 21H2, the newest Windows 10 that .NET 11 supports.
+MinVersion=10.0.19044
 OutputDir=..\artifacts
 OutputBaseFilename=CrgMonitorSetup
+SetupIconFile=..\src\CrgMonitor\app.ico
+WizardSmallImageFile=icon.png
+WizardSmallImageFileDynamicDark=icon.png
 UninstallDisplayIcon={app}\CrgMonitor.exe
 Compression=lzma2
 SolidCompression=yes

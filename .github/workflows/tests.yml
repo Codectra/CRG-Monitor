@@ -10,7 +10,12 @@ permissions:
 
 jobs:
   tests:
-    runs-on: windows-latest
+    # Windows Server 2022 still has the taskbar of Windows 10, which GitHub does not offer.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-2022]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     outputs:
       coverage: ${{ steps.coverage.outputs.coverage }}
@@ -23,6 +28,7 @@ jobs:
         run: dotnet test tests/CrgMonitor.Tests --collect "Code Coverage;Format=cobertura" --results-directory TestResults
       - name: Measure the coverage
         id: coverage
+        if: matrix.os == 'windows-latest'
         run: ./.github/coverage.ps1 TestResults
       - name: Build the programs and the installer
         run: ./build.ps1 -SkipTests
