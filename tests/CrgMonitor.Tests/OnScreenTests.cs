@@ -33,6 +33,7 @@ public class OnScreenTests
     [ServerFact]
     public void An_item_can_be_dragged_by_its_dots_and_the_order_is_saved()
     {
+        Directory.CreateDirectory(TestSetup.Folder);
         File.Delete(TestSetup.Settings);
         var settings = new AppSettings();
         using var taskbar = new FakeTaskbar();
