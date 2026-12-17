@@ -1,6 +1,7 @@
 # Installs, reinstalls and removes the real program, including the PawnIO driver. Made for the clean computers of GitHub Actions.
 $ErrorActionPreference = 'Stop'
-if ($env:CI -ne 'true') { throw 'This would change the program and the drivers installed on this computer, so it runs only on the build server.' }
+# A runner of your own is somebody's computer too, only the ones hosted by GitHub are thrown away after every run.
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'This changes the programs and drivers of the computer, so it runs only on computers hosted by GitHub.' }
 Set-Location "$PSScriptRoot\.."
 $setup = "$PWD\artifacts\CrgMonitorSetup.exe"
 $folder = "$env:ProgramFiles\CRG Monitor"
@@ -77,3 +78,4 @@ if ($failed) {
     Get-Content artifacts\install.log | Select-String 'PawnIO|sc\.exe|net\.exe|taskkill|rror' | Select-Object -First 60
     throw 'The installer does not work as it should.'
 }
+exit 0 # not the code of the last program, for example of --once on a computer without sensors
