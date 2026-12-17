@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <PublishAot>true</PublishAot>
+    <OptimizationPreference>Size</OptimizationPreference>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <EventSourceSupport>false</EventSourceSupport>
+    <DebuggerSupport>false</DebuggerSupport>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Without a limit the GC sizes its budget by the CPU cache, which on X3D chips means tens of MB. -->
+    <RuntimeHostConfigurationOption Include="System.GC.HeapHardLimit" Value="16777216" />
+    <ProjectReference Include="../CrgMonitor.Core/CrgMonitor.Core.csproj" />
+  </ItemGroup>
+</Project>

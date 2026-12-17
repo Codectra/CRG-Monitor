@@ -1,0 +1,139 @@
+using System.Diagnostics;
+using CrgMonitor.Core;
+
+namespace CrgMonitor;
+
+/// <summary>
+/// Reads GPU load and temperature straight from the Windows graphics kernel, the same source Task Manager uses.
+/// Works for any vendor and needs no admin rights.
+/// </summary>
+internal sealed unsafe class GpuProbe : IDisposable
+{
+    private const int QueryRegistryInfo = 8, QuerySegmentSize = 3, QueryPerfData = 62;
+    private const int StatisticsAdapter = 0, StatisticsNode = 5;
+    private const int StatisticsSize = 808, ResultOffset = 24, NodeIdOffset = 800, MaxNodes = 64;
+    private const long RediscoverMs = 10_000;
+
+    private sealed class Adapter(uint handle, uint luidLow, int luidHigh, int nodes, ulong memory)
+    {
+        public readonly uint Handle = handle, LuidLow = luidLow;
+        public readonly int LuidHigh = luidHigh;
+        public readonly ulong Memory = memory;
+        public readonly long[] RunningTime = new long[nodes];
+        public long Timestamp;
+    }
+
+    private Adapter[] _adapters = [];
+    private double?[] _loads = [];
+    private int _primary;
+    private long _nextDiscovery;
+
+    /// <summary>Forgets everything, for example after the PC wakes up.</summary>
+    public void Reset()
+    {
+        foreach (var adapter in _adapters) Native.D3DKMTCloseAdapter(adapter.Handle);
+        _adapters = [];
+        _nextDiscovery = 0;
+    }
+
+    public void Dispose() => Reset();
+
+    public (double? Load, double? Temperature) Read()
+    {
+        if (_adapters.Length == 0)
+        {
+            if (Environment.TickCount64 < _nextDiscovery) return default;
+            _nextDiscovery = Environment.TickCount64 + RediscoverMs;
+            Discover();
+            if (_adapters.Length == 0) return default;
+        }
+
+        for (int i = 0; i < _adapters.Length; i++)
+        {
+            if (TryReadLoad(_adapters[i], out _loads[i])) continue;
+            // The driver was restarted or the GPU is gone. Look for GPUs again, but not on every sample.
+            Reset();
+            _nextDiscovery = Environment.TickCount64 + RediscoverMs;
+            return default;
+        }
+        int shown = LoadMath.PickGpu(_loads, _primary);
+        return (_loads[shown], ReadTemperature(_adapters[shown]));
+    }
+
+    private void Discover()
+    {
+        var request = new D3dEnumAdapters();
+        if (Native.D3DKMTEnumAdapters2(ref request) != 0 || request.Count is 0 or > 64) return;
+        var infos = new D3dAdapterInfo[request.Count];
+        fixed (D3dAdapterInfo* p = infos)
+        {
+            request.Adapters = p;
+            if (Native.D3DKMTEnumAdapters2(ref request) != 0) return;
+        }
+
+        var found = new List<Adapter>();
+        byte* statistics = stackalloc byte[StatisticsSize];
+        byte* name = stackalloc byte[2080];
+        for (int i = 0; i < request.Count; i++)
+        {
+            var info = infos[i];
+            // Virtual display adapters and the software renderer have no readable name, real GPUs do.
+            bool real = Query(info.Handle, QueryRegistryInfo, name, 2080)
+                && QueryStatistics(statistics, StatisticsAdapter, info.LuidLow, info.LuidHigh, 0);
+            int nodes = real ? *(int*)(statistics + ResultOffset + 4) : 0;
+            if (nodes is <= 0 or > MaxNodes)
+            {
+                Native.D3DKMTCloseAdapter(info.Handle);
+                continue;
+            }
+            var size = new D3dSegmentSize();
+            Query(info.Handle, QuerySegmentSize, &size, sizeof(D3dSegmentSize));
+            found.Add(new(info.Handle, info.LuidLow, info.LuidHigh, nodes, size.DedicatedVideo));
+        }
+
+        _adapters = found.ToArray();
+        _loads = new double?[_adapters.Length];
+        _primary = 0;
+        for (int i = 1; i < _adapters.Length; i++)
+            if (_adapters[i].Memory > _adapters[_primary].Memory) _primary = i;
+    }
+
+    private static bool TryReadLoad(Adapter adapter, out double? load)
+    {
+        load = null;
+        byte* statistics = stackalloc byte[StatisticsSize];
+        long now = Stopwatch.GetTimestamp();
+        double elapsed = adapter.Timestamp == 0 ? 0 : (now - adapter.Timestamp) * 1e7 / Stopwatch.Frequency;
+        for (int node = 0; node < adapter.RunningTime.Length; node++)
+        {
+            if (!QueryStatistics(statistics, StatisticsNode, adapter.LuidLow, adapter.LuidHigh, node)) return false;
+            long running = *(long*)(statistics + ResultOffset);
+            double? nodeLoad = LoadMath.NodePercent(adapter.RunningTime[node], running, elapsed);
+            if (nodeLoad is not null && (load is null || nodeLoad > load)) load = nodeLoad;
+            adapter.RunningTime[node] = running;
+        }
+        adapter.Timestamp = now;
+        return true;
+    }
+
+    private static double? ReadTemperature(Adapter adapter)
+    {
+        var perf = new D3dPerfData();
+        if (!Query(adapter.Handle, QueryPerfData, &perf, sizeof(D3dPerfData))) return null;
+        double celsius = perf.TemperatureDeciCelsius / 10.0;
+        return celsius is > 0 and < 150 ? celsius : null;
+    }
+
+    private static bool Query(uint handle, int type, void* data, int size) =>
+        Native.D3DKMTQueryAdapterInfo(new D3dQueryAdapterInfo { Handle = handle, Type = type, Data = data, DataSize = size }) == 0;
+
+    private static bool QueryStatistics(byte* buffer, int type, uint luidLow, int luidHigh, int node)
+    {
+        new Span<byte>(buffer, StatisticsSize).Clear();
+        *(int*)buffer = type;
+        *(uint*)(buffer + 4) = luidLow;
+        *(int*)(buffer + 8) = luidHigh;
+        *(int*)(buffer + NodeIdOffset) = node;
+        return Native.D3DKMTQueryStatistics(buffer) == 0;
+    }
+}

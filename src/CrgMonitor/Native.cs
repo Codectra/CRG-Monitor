@@ -1,0 +1,315 @@
+using System.Runtime.InteropServices;
+
+namespace CrgMonitor;
+
+[StructLayout(LayoutKind.Sequential)]
+internal record struct Rect(int Left, int Top, int Right, int Bottom)
+{
+    public readonly int Width => Right - Left;
+    public readonly int Height => Bottom - Top;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal record struct Point(int X, int Y);
+
+[StructLayout(LayoutKind.Sequential)]
+internal record struct Size(int Width, int Height);
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct WndClass
+{
+    public uint Style;
+    public delegate* unmanaged<nint, uint, nint, nint, nint> WndProc;
+    public int ClsExtra, WndExtra;
+    public nint Instance, Icon, Cursor, Background;
+    public char* MenuName, ClassName;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct Msg
+{
+    public nint Hwnd;
+    public uint Message;
+    public nint WParam, LParam;
+    public uint Time;
+    public Point Point;
+    public uint Private;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct MonitorInfo
+{
+    public int Size;
+    public Rect Monitor, Work;
+    public uint Flags;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct BitmapInfoHeader
+{
+    public int Size, Width, Height;
+    public ushort Planes, BitCount;
+    public int Compression, SizeImage, XPelsPerMeter, YPelsPerMeter, ClrUsed, ClrImportant, Colors;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct TextMetric
+{
+    public int Height, Ascent, Descent, InternalLeading, ExternalLeading, AveCharWidth, MaxCharWidth, Weight, Overhang, AspectX, AspectY;
+    public fixed char Characters[4];
+    public fixed byte Flags[8];
+}
+
+[StructLayout(LayoutKind.Sequential, Pack = 1)]
+internal record struct BlendFunction(byte Op, byte Flags, byte SourceConstantAlpha, byte AlphaFormat);
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct MemoryStatusEx
+{
+    public int Length;
+    public uint MemoryLoad;
+    public ulong TotalPhys, AvailPhys, TotalPageFile, AvailPageFile, TotalVirtual, AvailVirtual, AvailExtendedVirtual;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct D3dAdapterInfo
+{
+    public uint Handle;
+    public uint LuidLow;
+    public int LuidHigh;
+    public uint SourceCount;
+    public int PreciseRegions;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct D3dEnumAdapters
+{
+    public uint Count;
+    public D3dAdapterInfo* Adapters;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct D3dQueryAdapterInfo
+{
+    public uint Handle;
+    public int Type;
+    public void* Data;
+    public int DataSize;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct D3dSegmentSize
+{
+    public ulong DedicatedVideo, DedicatedSystem, SharedSystem;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct D3dPerfData
+{
+    public uint PhysicalAdapterIndex;
+    public ulong MemoryFrequency, MaxMemoryFrequency, MaxMemoryFrequencyOc, MemoryBandwidth, PcieBandwidth;
+    public uint FanRpm, Power, TemperatureDeciCelsius;
+    public byte PowerStateOverride;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal record struct InitCommonControls(int Size, uint Classes);
+
+internal static unsafe partial class Native
+{
+    public const uint WM_DESTROY = 0x2, WM_CLOSE = 0x10, WM_SETTINGCHANGE = 0x1A, WM_MOUSEACTIVATE = 0x21,
+        WM_DISPLAYCHANGE = 0x7E, WM_INITDIALOG = 0x110, WM_COMMAND = 0x111, WM_TIMER = 0x113, WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201, WM_LBUTTONUP = 0x202, WM_RBUTTONUP = 0x205, WM_POWERBROADCAST = 0x218, WM_APP = 0x8000;
+    public const int PBT_APMRESUMEAUTOMATIC = 0x12, MA_NOACTIVATE = 3;
+    public const uint WS_POPUP = 0x80000000, WS_EX_TOPMOST = 0x8, WS_EX_TOOLWINDOW = 0x80, WS_EX_LAYERED = 0x80000, WS_EX_NOACTIVATE = 0x8000000;
+    public const int SW_HIDE = 0, SW_SHOWNOACTIVATE = 4;
+    public const uint ULW_ALPHA = 2;
+    public const uint MF_STRING = 0, MF_GRAYED = 0x1, MF_CHECKED = 0x8, MF_POPUP = 0x10, MF_SEPARATOR = 0x800, MFT_RADIOCHECK = 0x200, MF_BYPOSITION = 0x400;
+    public const int COLOR_MENUTEXT = 7, COLOR_GRAYTEXT = 17, IDC_ARROW = 32512, IDC_HAND = 32649;
+    public const int WH_MSGFILTER = -1, MSGF_MENU = 2;
+    public const uint TPM_BOTTOMALIGN = 0x20, TPM_NONOTIFY = 0x80, TPM_RETURNCMD = 0x100, TPM_RIGHTBUTTON = 0x2;
+
+    [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial nint FindWindowW(string? className, string? title);
+    [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial nint FindWindowExW(nint parent, nint after, string? className, string? title);
+    [LibraryImport("user32")]
+    public static partial ushort RegisterClassW(in WndClass wndClass);
+    [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial nint CreateWindowExW(uint exStyle, string className, string title, uint style, int x, int y, int width, int height, nint parent, nint menu, nint instance, nint param);
+    [LibraryImport("user32")]
+    public static partial nint DefWindowProcW(nint hwnd, uint message, nint wParam, nint lParam);
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool DestroyWindow(nint hwnd);
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool IsWindow(nint hwnd);
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool IsWindowVisible(nint hwnd);
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool ShowWindow(nint hwnd, int command);
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetWindowRect(nint hwnd, out Rect rect);
+    [LibraryImport("user32")]
+    public static partial uint GetDpiForWindow(nint hwnd);
+    [LibraryImport("user32")]
+    public static partial nint GetForegroundWindow();
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SetForegroundWindow(nint hwnd);
+    [LibraryImport("user32")]
+    public static partial uint GetWindowThreadProcessId(nint hwnd, out uint processId);
+    [LibraryImport("user32")]
+    public static partial int GetClassNameW(nint hwnd, char* buffer, int length);
+    [LibraryImport("user32")]
+    public static partial nint MonitorFromWindow(nint hwnd, uint flags);
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetMonitorInfoW(nint monitor, ref MonitorInfo info);
+    [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial uint RegisterWindowMessageW(string name);
+    [LibraryImport("user32")]
+    public static partial nint RegisterSuspendResumeNotification(nint recipient, uint flags);
+    [LibraryImport("user32")]
+    public static partial nint SetTimer(nint hwnd, nint id, uint intervalMs, nint callback);
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool PostMessageW(nint hwnd, uint message, nint wParam, nint lParam);
+    [LibraryImport("user32")]
+    public static partial void PostQuitMessage(int exitCode);
+    [LibraryImport("user32")]
+    public static partial int GetMessageW(out Msg message, nint hwnd, uint min, uint max);
+    [LibraryImport("user32")]
+    public static partial nint DispatchMessageW(in Msg message);
+    [LibraryImport("user32")]
+    public static partial nint LoadCursorW(nint instance, nint cursor);
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetCursorPos(out Point point);
+    [LibraryImport("user32")]
+    public static partial nint CreatePopupMenu();
+    [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool AppendMenuW(nint menu, uint flags, nint id, string? text);
+    [LibraryImport("user32")]
+    public static partial int TrackPopupMenuEx(nint menu, uint flags, int x, int y, nint hwnd, nint parameters);
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool DestroyMenu(nint menu);
+    [LibraryImport("user32")]
+    public static partial int MenuItemFromPoint(nint hwnd, nint menu, Point screen);
+    [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool ModifyMenuW(nint menu, int item, uint flags, nint id, string? text);
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetMenuItemRect(nint hwnd, nint menu, int item, out Rect rect);
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SetMenuItemBitmaps(nint menu, int item, uint flags, nint uncheckedBitmap, nint checkedBitmap);
+    [LibraryImport("user32")]
+    public static partial uint GetSysColor(int index);
+    [LibraryImport("user32")]
+    public static partial nint SetCursor(nint cursor);
+    [LibraryImport("user32")]
+    public static partial nint SetWindowsHookExW(int kind, delegate* unmanaged<int, nint, nint, nint> procedure, nint module, uint thread);
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool UnhookWindowsHookEx(nint hook);
+    [LibraryImport("user32")]
+    public static partial nint CallNextHookEx(nint hook, int code, nint wParam, nint lParam);
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool UpdateLayeredWindow(nint hwnd, nint screenDc, in Point position, in Size size, nint sourceDc, in Point sourcePosition, uint colorKey, in BlendFunction blend, uint flags);
+
+    [LibraryImport("comctl32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool InitCommonControlsEx(in InitCommonControls controls);
+    [LibraryImport("user32")]
+    public static partial nint DialogBoxIndirectParamW(nint instance, byte* template, nint owner, delegate* unmanaged<nint, uint, nint, nint, nint> procedure, nint parameter);
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool EndDialog(nint dialog, nint result);
+    [LibraryImport("user32")]
+    public static partial nint GetDlgItem(nint dialog, int id);
+    [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SetDlgItemTextW(nint dialog, int id, string text);
+    [LibraryImport("user32")]
+    public static partial uint GetDlgItemTextW(nint dialog, int id, char* buffer, int length);
+    [LibraryImport("user32")]
+    public static partial nint SendDlgItemMessageW(nint dialog, int id, uint message, nint wParam, nint lParam);
+    [LibraryImport("user32")]
+    public static partial nint SetFocus(nint hwnd);
+
+    [LibraryImport("gdi32")]
+    public static partial nint CreateCompatibleDC(nint dc);
+    [LibraryImport("gdi32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool DeleteDC(nint dc);
+    [LibraryImport("gdi32")]
+    public static partial nint CreateDIBSection(nint dc, in BitmapInfoHeader info, uint usage, out uint* bits, nint section, uint offset);
+    [LibraryImport("gdi32")]
+    public static partial nint GetCurrentObject(nint dc, uint type);
+    [LibraryImport("gdi32")]
+    public static partial nint SelectObject(nint dc, nint handle);
+    [LibraryImport("gdi32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool DeleteObject(nint handle);
+    [LibraryImport("gdi32", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial nint CreateFontW(int height, int width, int escapement, int orientation, int weight, uint italic, uint underline, uint strikeOut, uint charSet, uint outPrecision, uint clipPrecision, uint quality, uint pitchAndFamily, string face);
+    [LibraryImport("gdi32")]
+    public static partial uint SetTextColor(nint dc, uint color);
+    [LibraryImport("gdi32")]
+    public static partial int SetBkMode(nint dc, int mode);
+    [LibraryImport("gdi32", StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool TextOutW(nint dc, int x, int y, string text, int length);
+    [LibraryImport("gdi32", StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetTextExtentPoint32W(nint dc, string text, int length, out Size size);
+    [LibraryImport("gdi32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetTextMetricsW(nint dc, out TextMetric metric);
+    [LibraryImport("gdi32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GdiFlush();
+
+    [LibraryImport("gdi32")]
+    public static partial int D3DKMTEnumAdapters2(ref D3dEnumAdapters adapters);
+    [LibraryImport("gdi32")]
+    public static partial int D3DKMTQueryAdapterInfo(in D3dQueryAdapterInfo query);
+    [LibraryImport("gdi32")]
+    public static partial int D3DKMTCloseAdapter(in uint handle);
+    [LibraryImport("gdi32")]
+    public static partial int D3DKMTQueryStatistics(byte* query);
+
+    [LibraryImport("kernel32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetSystemTimes(out ulong idle, out ulong kernel, out ulong user);
+    [LibraryImport("kernel32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GlobalMemoryStatusEx(ref MemoryStatusEx status);
+    [LibraryImport("kernel32", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial nint OpenFileMappingW(uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, string name);
+    [LibraryImport("kernel32")]
+    public static partial byte* MapViewOfFile(nint mapping, uint access, uint offsetHigh, uint offsetLow, nuint size);
+    [LibraryImport("kernel32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool UnmapViewOfFile(byte* view);
+    [LibraryImport("kernel32", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial nint CreateFileW(string name, uint access, uint share, nint security, uint disposition, uint flags, nint template);
+    [LibraryImport("kernel32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool DeviceIoControl(nint device, uint code, void* input, int inputSize, void* output, int outputSize, out int returned, nint overlapped);
+    [LibraryImport("kernel32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool CloseHandle(nint handle);
+    [LibraryImport("kernel32")]
+    public static partial uint GetCurrentThreadId();
+    [LibraryImport("kernel32")]
+    public static partial nint GetModuleHandleW(nint name);
+}

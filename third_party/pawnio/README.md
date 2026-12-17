@@ -1,0 +1,15 @@
+# PawnIO modules
+
+Signed modules from [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules) by namazso and contributors. The files must stay exactly as they are, any change breaks their signature.
+
+| File | Used for |
+|---|---|
+| `AMDFamily17.bin` | temperature of AMD Ryzen processors |
+| `SmbusPIIX4.bin` | temperature of DDR5 modules over the SMBus of AMD boards |
+| `LpcIO.bin` | sensors connected to the motherboard through a Nuvoton chip, for example water temperature |
+
+They are identical to the copies that [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) has used since its commit `d6cb2604` (30 July 2026). Their source code is in the PawnIO.Modules repository, in the files `AMDFamily17.p`, `SmbusPIIX4.p` and `LpcIO.p`.
+
+The modules are licensed under LGPL-2.1-or-later, see [COPYING.LGPL-2.1.txt](COPYING.LGPL-2.1.txt). The MIT license of CRG Monitor does not apply to them. You can replace them with your own signed builds, the service loads them from its own folder.
+
+The PawnIO driver itself is not included. The installer downloads it from its author, from [PawnIO.Setup](https://github.com/namazso/PawnIO.Setup).
