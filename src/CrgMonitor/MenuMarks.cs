@@ -27,7 +27,7 @@ internal sealed unsafe class MenuMarks(double scale) : IDisposable
     private static nint Create(double scale, bool grip, bool check)
     {
         int width = MenuMark.Width(scale), height = MenuMark.Height(scale);
-        var info = new BitmapInfoHeader { Size = sizeof(BitmapInfoHeader), Width = width, Height = -height, Planes = 1, BitCount = 32 };
+        var info = new BitmapInfoHeader { Size = 40, Width = width, Height = -height, Planes = 1, BitCount = 32 };
         nint bitmap = Native.CreateDIBSection(0, info, 0, out uint* pixels, 0, 0);
         if (bitmap != 0) MenuMark.Draw(grip, check, scale, SystemColor(Native.COLOR_GRAYTEXT), SystemColor(Native.COLOR_MENUTEXT), new(pixels, width * height));
         return bitmap;

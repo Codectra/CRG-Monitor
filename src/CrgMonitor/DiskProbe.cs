@@ -13,23 +13,27 @@ internal sealed unsafe class DiskProbe
     private const uint ShareReadWrite = 3, OpenExisting = 3, QueryProperty = 0x2D1400;
     private const int DeviceProperty = 0, TemperatureProperty = 52, NvmeBus = 17;
     // Offsets in STORAGE_DEVICE_DESCRIPTOR and STORAGE_TEMPERATURE_DATA_DESCRIPTOR.
-    private const int ModelOffset = 16, BusOffset = 28, SensorCount = 12, FirstTemperature = 26;
+    private const int ModelOffset = 16, SerialOffset = 24, BusOffset = 28, SensorCount = 12, FirstTemperature = 26;
 
     private long _nextRead = long.MinValue;
 
-    public IReadOnlyList<(string Model, double Celsius)> Last { get; private set; } = [];
+    public IReadOnlyList<(string Model, double? Celsius)> Last { get; private set; } = [];
 
     public void Update(long nowMs)
     {
         if (nowMs < _nextRead) return;
         _nextRead = nowMs + ReadEveryMs;
-        var disks = new List<(string, double)>();
+        var disks = new List<(string, string, double?)>();
         for (int number = 0; number < MaxDisks; number++)
             if (Read(number) is { } disk) disks.Add(disk);
-        Last = disks;
+        Last = Order(disks);
     }
 
-    private static (string, double)? Read(int number)
+    /// <summary>Windows can number the disks differently after every start. Two disks of the same model must not swap their names.</summary>
+    internal static (string Model, double? Celsius)[] Order(IEnumerable<(string Model, string Serial, double? Celsius)> disks) =>
+        disks.OrderBy(disk => disk.Model, StringComparer.Ordinal).ThenBy(disk => disk.Serial, StringComparer.Ordinal).Select(disk => (disk.Model, disk.Celsius)).ToArray();
+
+    private static (string, string, double?)? Read(int number)
     {
         // Access 0 is enough for questions about the device and does not touch its data.
         nint device = Native.CreateFileW($@"\\.\PhysicalDrive{number}", 0, ShareReadWrite, 0, OpenExisting, 0, 0);
@@ -37,18 +41,31 @@ internal sealed unsafe class DiskProbe
         try
         {
             byte* answer = stackalloc byte[BufferSize];
-            if (!Query(device, DeviceProperty, answer) || *(int*)(answer + BusOffset) != NvmeBus) return null;
-            int model = *(int*)(answer + ModelOffset);
-            if (model is <= 0 or >= BufferSize) return null;
-            var text = new ReadOnlySpan<byte>(answer + model, BufferSize - model);
-            int end = text.IndexOf((byte)0);
-            string name = Encoding.ASCII.GetString(end < 0 ? text : text[..end]).Trim();
-
-            if (name.Length == 0 || !Query(device, TemperatureProperty, answer) || *(ushort*)(answer + SensorCount) == 0) return null;
-            short celsius = *(short*)(answer + FirstTemperature);
-            return celsius is >= 1 and <= 125 ? (name, celsius) : null;
+            var bytes = new ReadOnlySpan<byte>(answer, BufferSize);
+            if (!Query(device, DeviceProperty, answer) || ParseDevice(bytes) is not var (model, serial)) return null;
+            return (model, serial, Query(device, TemperatureProperty, answer) ? ParseTemperature(bytes) : null);
         }
         finally { Native.CloseHandle(device); }
+    }
+
+    /// <summary>Null for anything but an NVMe disk with a name.</summary>
+    internal static (string Model, string Serial)? ParseDevice(ReadOnlySpan<byte> answer) =>
+        BitConverter.ToInt32(answer[BusOffset..]) == NvmeBus && TextAt(answer, ModelOffset) is { Length: > 0 } model ? (model, TextAt(answer, SerialOffset)) : null;
+
+    internal static double? ParseTemperature(ReadOnlySpan<byte> answer)
+    {
+        if (BitConverter.ToUInt16(answer[SensorCount..]) == 0) return null;
+        short celsius = BitConverter.ToInt16(answer[FirstTemperature..]);
+        return celsius is >= 1 and <= 125 ? celsius : null;
+    }
+
+    private static string TextAt(ReadOnlySpan<byte> answer, int offset)
+    {
+        int start = BitConverter.ToInt32(answer[offset..]);
+        if (start <= 0 || start >= answer.Length) return "";
+        var text = answer[start..];
+        int end = text.IndexOf((byte)0);
+        return Encoding.ASCII.GetString(end < 0 ? text : text[..end]).Trim();
     }
 
     private static bool Query(nint device, int property, byte* answer)

@@ -1,0 +1,200 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using CrgMonitor;
+
+/// <summary>
+/// A pretend taskbar far outside of the screen. It has its own thread, like the real one has its own process.
+/// The strip that belongs to it runs next to it, so the test never touches the real taskbar.
+/// </summary>
+internal sealed unsafe partial class FakeTaskbar : IDisposable
+{
+    public const string ClassName = "CrgMonitorTestTaskbar";
+    private const int Left = -20000, Top = -20000, Width = 3000, Height = 48;
+
+    private readonly BlockingCollection<Action> _work = [];
+    private readonly Thread _thread;
+    private nint _bar, _tray;
+
+    static FakeTaskbar()
+    {
+        nint user32 = NativeLibrary.Load("user32.dll");
+        foreach (string name in (string[])[ClassName, "TrayNotifyWnd"])
+            fixed (char* className = name)
+                Native.RegisterClassW(new WndClass
+                {
+                    WndProc = (delegate* unmanaged<nint, uint, nint, nint, nint>)NativeLibrary.GetExport(user32, "DefWindowProcW"),
+                    Instance = Native.GetModuleHandleW(0),
+                    ClassName = className,
+                });
+    }
+
+    public FakeTaskbar()
+    {
+        _thread = new(Run) { IsBackground = true };
+        _thread.Start();
+        Create();
+    }
+
+    /// <summary>Where the strip has to end.</summary>
+    public Point TrayCorner { get; private set; }
+
+    public int BarHeight { get; private set; }
+
+    public void Create(int height = Height) => Do(() =>
+    {
+        nint instance = Native.GetModuleHandleW(0);
+        (TrayCorner, BarHeight) = (new(Left + 2500, Top), height);
+        _bar = Native.CreateWindowExW(Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE, ClassName, "", Native.WS_POPUP, Left, Top, Width, height, 0, 0, instance, 0);
+        _tray = Native.CreateWindowExW(0, "TrayNotifyWnd", "", 0x50000000, 2500, 0, 500, height, _bar, 0, instance, 0); // child, visible
+        Native.ShowWindow(_bar, Native.SW_SHOWNOACTIVATE);
+    });
+
+    public void MoveTray(int left) => Do(() =>
+    {
+        TrayCorner = new(Left + left, Top);
+        MoveWindow(_tray, left, 0, Width - left, BarHeight, false);
+    });
+
+    public void Show(bool visible) => Do(() => Native.ShowWindow(_bar, visible ? Native.SW_SHOWNOACTIVATE : Native.SW_HIDE));
+
+    /// <summary>What happens when Explorer crashes.</summary>
+    public void Destroy() => Do(() => Native.DestroyWindow(_bar));
+
+    public void Dispose()
+    {
+        Destroy();
+        _work.CompleteAdding();
+        _thread.Join();
+    }
+
+    private void Do(Action action)
+    {
+        using var done = new ManualResetEventSlim();
+        _work.Add(() => { action(); done.Set(); });
+        Assert.True(done.Wait(5000));
+    }
+
+    private void Run()
+    {
+        while (!_work.IsCompleted)
+        {
+            if (_work.TryTake(out var action, 5)) action();
+            Msg message;
+            while (PeekMessageW(&message, 0, 0, 0, 1)) Native.DispatchMessageW(message);
+        }
+    }
+
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool PeekMessageW(Msg* message, nint hwnd, uint min, uint max, uint remove);
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool MoveWindow(nint hwnd, int x, int y, int width, int height, [MarshalAs(UnmanagedType.Bool)] bool repaint);
+}
+
+/// <summary>The whole strip running on a thread of its own.</summary>
+internal sealed unsafe partial class RunningStrip : IDisposable
+{
+    private readonly Thread _thread;
+    private Exception? _failure;
+    private readonly uint _threadId;
+
+    public RunningStrip(AppSettings settings)
+    {
+        // Without the number of the thread Windows would also search the windows of other programs.
+        uint threadId = 0;
+        using var started = new ManualResetEventSlim();
+        _thread = new(() =>
+        {
+            threadId = Native.GetCurrentThreadId();
+            started.Set();
+            try { StripWindow.Run(settings, FakeTaskbar.ClassName); }
+            catch (Exception e) { _failure = e; }
+        }) { IsBackground = true };
+        _thread.Start();
+        started.Wait();
+        _threadId = threadId;
+        Assert.NotEqual(0u, _threadId);
+        WaitUntil(() => Controller != 0 || _failure is not null);
+        Assert.Null(_failure);
+    }
+
+    public nint Controller => Find(StripWindow.ControllerClass);
+
+    /// <summary>Zero when there is no strip. The strip of the installed program belongs to another process and is never found.</summary>
+    public nint Window => Find("CrgMonitorStrip");
+
+    public bool IsRunning => _thread.IsAlive;
+
+    public bool IsVisible => Window is not 0 and var strip && Native.IsWindowVisible(strip);
+
+    public Rect Place => Native.GetWindowRect(Window, out var rect) ? rect : default;
+
+    public void Post(uint message, nint wParam = 0) => Native.PostMessageW(Controller, message, wParam, 0);
+
+    /// <summary>Waits until the strip has answered everything that was posted before.</summary>
+    public void Settle()
+    {
+        bool answered = SendMessageTimeoutW(Controller, 0, 0, 0, 0, 5000, out _) != 0;
+        Assert.True(answered, _failure?.ToString() ?? "The strip does not answer.");
+    }
+
+    public void Close()
+    {
+        Post(Native.WM_CLOSE);
+        Assert.True(_thread.Join(5000), "The strip did not end.");
+        Assert.Null(_failure);
+    }
+
+    public void Dispose()
+    {
+        if (_thread.IsAlive && Controller != 0) Close();
+    }
+
+    public static nint Send(nint window, uint message)
+    {
+        Assert.NotEqual(0, SendMessageTimeoutW(window, message, 0, 0, 0, 5000, out nint result));
+        return result;
+    }
+
+    public static void WaitUntil(Func<bool> condition)
+    {
+        var time = Stopwatch.StartNew();
+        while (!condition())
+        {
+            Assert.True(time.Elapsed.TotalSeconds < 10, "Waited too long.");
+            Thread.Sleep(10);
+        }
+    }
+
+    public nint Find(string className) => Find(_threadId, className);
+
+    /// <summary>A window of one thread of this process.</summary>
+    public static nint Find(uint thread, string className)
+    {
+        Assert.NotEqual(0u, thread); // Zero would search the windows of all programs.
+        s_wanted = className;
+        s_found = 0;
+        EnumThreadWindows(thread, &Check, 0);
+        return s_found;
+    }
+
+    [ThreadStatic] private static string? s_wanted;
+    [ThreadStatic] private static nint s_found;
+
+    [UnmanagedCallersOnly]
+    private static int Check(nint hwnd, nint parameter)
+    {
+        char* name = stackalloc char[64];
+        int length = Native.GetClassNameW(hwnd, name, 64);
+        if (!new ReadOnlySpan<char>(name, length).SequenceEqual(s_wanted)) return 1;
+        s_found = hwnd;
+        return 0;
+    }
+
+    [LibraryImport("user32")]
+    private static partial int EnumThreadWindows(uint thread, delegate* unmanaged<nint, nint, int> callback, nint parameter);
+    [LibraryImport("user32")]
+    private static partial nint SendMessageTimeoutW(nint hwnd, uint message, nint wParam, nint lParam, uint flags, uint timeout, out nint result);
+}

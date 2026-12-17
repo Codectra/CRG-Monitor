@@ -2,17 +2,17 @@ using System.Runtime.InteropServices;
 using CrgMonitor.Core;
 using CrgMonitor.TempService;
 
-if (args.Contains("--once")) return TempPublisher.PrintOnce();
-return TempPublisher.RunService();
+if (args.Contains("--once")) return TempService.PrintOnce();
+return TempService.RunService();
 
-/// <summary>Windows service that publishes temperatures once a second into read-only shared memory.</summary>
-internal static unsafe class TempPublisher
+/// <summary>The part that talks to the service manager of Windows, and the printout for trying the sensors.</summary>
+internal static unsafe class TempService
 {
     private const string ServiceName = "CrgMonitorTemp";
     private const int IntervalMs = 1000;
 
     private static readonly ManualResetEvent StopRequested = new(false);
-    private static volatile bool s_reopen;
+    private static volatile Publisher? s_publisher;
     private static nint s_service;
 
     public static int PrintOnce()
@@ -62,7 +62,12 @@ internal static unsafe class TempPublisher
         if (s_service == 0) return;
         Report(ServiceNative.Running, 0);
         uint exitCode = 0;
-        try { Publish(); }
+        try
+        {
+            using var publisher = new Publisher(TemperatureFrame.SectionName, new(), new(), new());
+            s_publisher = publisher;
+            publisher.Run(StopRequested, IntervalMs);
+        }
         catch { exitCode = 1067; } // ERROR_PROCESS_ABORTED makes Windows restart the service.
         Report(ServiceNative.Stopped, exitCode);
     }
@@ -76,42 +81,13 @@ internal static unsafe class TempPublisher
                 StopRequested.Set();
                 return 0;
             case ServiceNative.ControlPowerEvent:
-                if (eventType == ServiceNative.ResumeAutomatic) s_reopen = true;
+                if (eventType == ServiceNative.ResumeAutomatic) s_publisher?.ReopenSensors();
                 return 0;
             case ServiceNative.ControlInterrogate:
                 return 0;
             default:
                 return 120; // ERROR_CALL_NOT_IMPLEMENTED
         }
-    }
-
-    private static void Publish()
-    {
-        // The system writes, signed-in users may only read.
-        nint mapping = ServiceNative.WithSecurity("D:P(A;;GA;;;SY)(A;;GR;;;IU)",
-            security => ServiceNative.CreateFileMappingW(-1, security, ServiceNative.PageReadWrite, 0, TemperatureFrame.Size, TemperatureFrame.SectionName));
-        byte* view = mapping == 0 ? null : ServiceNative.MapViewOfFile(mapping, ServiceNative.FileMapWrite, 0, 0, TemperatureFrame.Size);
-        if (view == null) throw new InvalidOperationException("Cannot create the shared memory.");
-        var frame = new Span<byte>(view, TemperatureFrame.Size);
-
-        using var cpu = new CpuSensor();
-        using var ram = new RamSensor();
-        using var board = new BoardSensor();
-        do
-        {
-            if (s_reopen)
-            {
-                s_reopen = false;
-                cpu.Reset();
-                ram.Reset();
-                board.Reset();
-            }
-            long now = Environment.TickCount64;
-            var values = new Temperatures(cpu.Read(now), ram.Read(now), board.Read(now), ram.Modules.BySlot, board.Sources);
-            TemperatureFrame.Write(frame, values, Environment.TickCount64);
-        }
-        while (!StopRequested.WaitOne(IntervalMs));
-        TemperatureFrame.Write(frame, default, Environment.TickCount64);
     }
 
     private static void Report(uint state, uint exitCode) => ServiceNative.SetServiceStatus(s_service, new ServiceStatus

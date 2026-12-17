@@ -21,7 +21,7 @@ public sealed class RamSensors(RamSensors.ReadRegister read)
 
     private readonly List<byte> _addresses = [];
     private int _attemptsLeft = SearchAttempts;
-    private long _nextAccess = long.MinValue, _lastSuccess;
+    private long _nextAccess = long.MinValue, _nextSearch = long.MinValue, _lastSuccess;
     private double? _last;
 
     public IReadOnlyList<byte> Addresses => _addresses;
@@ -33,16 +33,17 @@ public sealed class RamSensors(RamSensors.ReadRegister read)
     public double? Update(long nowMs)
     {
         if (nowMs < _nextAccess) return _last;
+        // A module can be missed while another program uses the bus, so look for the rest a few more times.
+        if (_attemptsLeft > 0 && nowMs >= _nextSearch)
+        {
+            _attemptsLeft--;
+            _nextSearch = nowMs + SearchEveryMs;
+            Search();
+        }
         if (_addresses.Count == 0)
         {
-            if (_attemptsLeft == 0) return null;
-            _attemptsLeft--;
-            Search();
-            if (_addresses.Count == 0)
-            {
-                _nextAccess = nowMs + SearchEveryMs;
-                return null;
-            }
+            _nextAccess = _attemptsLeft > 0 ? _nextSearch : long.MaxValue;
+            return null;
         }
 
         _nextAccess = nowMs + ReadEveryMs;
@@ -63,7 +64,7 @@ public sealed class RamSensors(RamSensors.ReadRegister read)
     {
         _addresses.Clear();
         _attemptsLeft = SearchAttempts;
-        _nextAccess = long.MinValue;
+        _nextAccess = _nextSearch = long.MinValue;
         (_last, BySlot) = (null, null);
     }
 
@@ -71,7 +72,7 @@ public sealed class RamSensors(RamSensors.ReadRegister read)
     {
         for (byte address = FirstAddress; address <= LastAddress; address++)
         {
-            if (read(address, TypeRegister, true) != HubWithSensor) continue;
+            if (_addresses.Contains(address) || read(address, TypeRegister, true) != HubWithSensor) continue;
             bool hasSensor = read(address, CapabilityRegister, false) is int capability && (capability & 2) != 0;
             bool running = read(address, SensorConfigRegister, false) is int config && (config & 1) == 0;
             if (hasSensor && running) _addresses.Add(address);

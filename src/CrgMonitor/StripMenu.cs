@@ -1,0 +1,94 @@
+using CrgMonitor.Core;
+
+namespace CrgMonitor;
+
+/// <summary>Builds the menu of the strip. MenuCommand knows what its items do.</summary>
+internal static class StripMenu
+{
+    /// <summary>The caller has to destroy the menu, and the marks only after it.</summary>
+    public static nint Create(AppSettings settings, SensorReading[] sensors, MenuMarks marks, bool autostart)
+    {
+        var texts = MenuTexts.For(settings.Language);
+        nint menu = Native.CreatePopupMenu();
+        for (int i = 0; i < settings.Entries.Count; i++) WriteEntry(menu, i, settings, marks);
+        AddItem(menu, MenuCommand.Temperatures, texts.Temperatures, settings.ShowTemperatures);
+        AddSensors(menu, settings, sensors, texts);
+        AddSeparator(menu);
+        AddChoices<StripStyle>(menu, texts.Look, MenuCommand.Style, texts.Name, settings.Style);
+        // Two looks have no graph, or only a thin bar.
+        AddChoices<GraphStyle>(menu, texts.GraphType, MenuCommand.Graph, texts.Name, settings.Graph, enabled: settings.Style is not (StripStyle.Big or StripStyle.Columns));
+        AddChoices<ColorTheme>(menu, texts.Colors, MenuCommand.Theme, texts.Name, settings.Theme);
+        nint refresh = Native.CreatePopupMenu();
+        foreach (int seconds in AppSettings.RefreshChoices)
+            AddItem(refresh, MenuCommand.Refresh + seconds, $"{seconds} s", settings.RefreshSeconds == seconds, radio: true);
+        Native.AppendMenuW(menu, Native.MF_POPUP, refresh, texts.Refresh);
+        AddChoices<Language>(menu, texts.LanguageMenu, MenuCommand.Language, MenuTexts.OwnName, settings.Language);
+        AddItem(menu, MenuCommand.Autostart, texts.Autostart, autostart);
+        AddSeparator(menu);
+        AddItem(menu, MenuCommand.Exit, texts.Exit, false);
+        foreach (int item in (int[])[MenuCommand.Temperatures, MenuCommand.Autostart]) Native.SetMenuItemBitmaps(menu, item, 0, 0, marks.Check);
+        return menu;
+    }
+
+    /// <summary>Writes the row of one item with its submenu. The rows have the same order as the items on the strip.</summary>
+    /// <param name="replace">The row exists already. Windows then destroys its old submenu.</param>
+    public static void WriteEntry(nint menu, int index, AppSettings settings, MenuMarks marks, bool replace = false)
+    {
+        var texts = MenuTexts.For(settings.Language);
+        var entry = settings.Entries[index];
+        int Command(int action) => MenuCommand.Entry(index, action);
+        bool hasGraph = settings.Style != StripStyle.Columns;
+        nint submenu = Native.CreatePopupMenu();
+        AddItem(submenu, Command(MenuCommand.Show), texts.Show, entry.Visible);
+        AddSeparator(submenu);
+        AddItem(submenu, Command(MenuCommand.Mode + (int)DisplayMode.Number), texts.Number, entry.Mode == DisplayMode.Number, radio: true, enabled: hasGraph);
+        AddItem(submenu, Command(MenuCommand.Mode + (int)DisplayMode.Graph), texts.Graph, entry.Mode == DisplayMode.Graph, radio: true, enabled: hasGraph);
+        AddItem(submenu, Command(MenuCommand.Mode + (int)DisplayMode.Both), texts.NumberAndGraph, entry.Mode == DisplayMode.Both, radio: true, enabled: hasGraph);
+        AddSeparator(submenu);
+        AddItem(submenu, Command(MenuCommand.Left), texts.MoveLeft, false, enabled: settings.CanMove(entry.Id, -1));
+        AddItem(submenu, Command(MenuCommand.Right), texts.MoveRight, false, enabled: settings.CanMove(entry.Id, 1));
+        if (entry.Metric is null)
+        {
+            AddSeparator(submenu);
+            AddItem(submenu, Command(MenuCommand.Rename), texts.Rename, false);
+            nint limits = Native.CreatePopupMenu();
+            foreach (var (choice, limit) in StripEntry.LimitChoices.Index())
+                AddItem(limits, Command(MenuCommand.Limit + choice), $"{limit} °C", entry.Limit == limit, radio: true);
+            Native.AppendMenuW(submenu, Native.MF_POPUP, limits, texts.RedFrom);
+            AddItem(submenu, Command(MenuCommand.Remove), texts.Remove, false);
+        }
+        uint flags = Native.MF_POPUP | (entry.Visible ? Native.MF_CHECKED : 0);
+        if (replace) Native.ModifyMenuW(menu, index, Native.MF_BYPOSITION | flags, submenu, Escape(entry.Title));
+        else Native.AppendMenuW(menu, flags, submenu, Escape(entry.Title));
+        Native.SetMenuItemBitmaps(menu, index, Native.MF_BYPOSITION, marks.Grip, marks.CheckedGrip);
+    }
+
+    /// <summary>Offers every sensor with its current value. The ones that are already on the strip are only marked.</summary>
+    private static void AddSensors(nint menu, AppSettings settings, SensorReading[] sensors, MenuTexts texts)
+    {
+        nint submenu = Native.CreatePopupMenu();
+        foreach (var (index, sensor) in sensors.Index())
+        {
+            bool used = settings.Find(sensor.Id) is not null;
+            AddItem(submenu, MenuCommand.Add + index, Escape(sensor.Title(texts.Motherboard)) + "\t" + ValueText.Temperature(sensor.Celsius), used, enabled: !used);
+        }
+        Native.AppendMenuW(menu, Native.MF_POPUP | (sensors.Length > 0 && settings.CanAdd ? 0 : Native.MF_GRAYED), submenu, texts.AddTemperature);
+    }
+
+    /// <summary>In a menu a single ampersand would underline the next letter.</summary>
+    private static string Escape(string text) => text.Replace("&", "&&");
+
+    /// <summary>A submenu in which exactly one item is chosen. Item commands follow the order of the enum.</summary>
+    private static void AddChoices<T>(nint menu, string title, int firstCommand, Func<T, string> name, T current, bool enabled = true) where T : struct, Enum
+    {
+        nint submenu = Native.CreatePopupMenu();
+        foreach (var (index, choice) in Enum.GetValues<T>().Index())
+            AddItem(submenu, firstCommand + index, name(choice), EqualityComparer<T>.Default.Equals(choice, current), radio: true);
+        Native.AppendMenuW(menu, Native.MF_POPUP | (enabled ? 0 : Native.MF_GRAYED), submenu, title);
+    }
+
+    private static void AddItem(nint menu, int command, string text, bool isChecked, bool radio = false, bool enabled = true) =>
+        Native.AppendMenuW(menu, Native.MF_STRING | (isChecked ? Native.MF_CHECKED : 0) | (radio ? Native.MFT_RADIOCHECK : 0) | (enabled ? 0 : Native.MF_GRAYED), command, text);
+
+    private static void AddSeparator(nint menu) => Native.AppendMenuW(menu, Native.MF_SEPARATOR, 0, null);
+}

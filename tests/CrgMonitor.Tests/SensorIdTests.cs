@@ -17,6 +17,10 @@ public class SensorIdTests
     }
 
     [Fact]
+    public void A_disk_without_a_value_does_not_give_its_name_to_its_twin() =>
+        Assert.Equal([new("disk:A #2", 40)], SensorId.Collect(default, null, [("A", null), ("A", 40)]));
+
+    [Fact]
     public void Without_the_service_only_the_gpu_and_disks_are_offered() =>
         Assert.Equal([SensorId.Gpu, "disk:A"], SensorId.Collect(default, 33, [("A", 38)]).Select(reading => reading.Id));
 

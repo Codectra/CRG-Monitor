@@ -1,0 +1,177 @@
+using System.Runtime.InteropServices;
+using CrgMonitor;
+
+/// <summary>Builds the real Windows menu, without showing it.</summary>
+public partial class StripMenuTests
+{
+    private const uint ByPosition = 0x400, Grayed = 0x1, Checked = 0x8, Separator = 0x800;
+
+    private sealed record Item(string Text, int Command, uint State, List<Item> Children)
+    {
+        public bool Enabled => (State & Grayed) == 0;
+        public bool IsChecked => (State & Checked) != 0;
+        public IEnumerable<Item> Leaves => Children.Count == 0 ? [this] : Children.SelectMany(child => child.Leaves);
+    }
+
+    private static readonly SensorReading[] Sensors = [new("temp:cpu", 50), new("disk:R&D disk", 40), new("board:1", 30.5, "Thermistor 0")];
+
+    private static T WithMenu<T>(AppSettings settings, SensorReading[] sensors, Func<nint, MenuMarks, T> use, bool autostart = false)
+    {
+        using var marks = new MenuMarks(1.5);
+        nint menu = StripMenu.Create(settings, sensors, marks, autostart);
+        try { return use(menu, marks); }
+        finally { Native.DestroyMenu(menu); }
+    }
+
+    private static List<Item> Read(AppSettings settings, SensorReading[]? sensors = null, bool autostart = false) =>
+        WithMenu(settings, sensors ?? Sensors, (menu, _) => ReadItems(menu), autostart);
+
+    private static List<Item> ReadItems(nint menu)
+    {
+        var items = new List<Item>();
+        for (int i = 0; i < GetMenuItemCount(menu); i++)
+        {
+            nint submenu = GetSubMenu(menu, i);
+            // With a submenu the state also holds the number of its items.
+            uint state = GetMenuState(menu, i, ByPosition) & (submenu == 0 ? uint.MaxValue : 0xFF);
+            if (submenu == 0 && (state & Separator) != 0) continue;
+            var text = new char[200];
+            int length = GetMenuStringW(menu, i, text, text.Length, ByPosition);
+            items.Add(new(new(text, 0, length), submenu == 0 ? GetMenuItemID(menu, i) : 0, state, submenu == 0 ? [] : ReadItems(submenu)));
+        }
+        return items;
+    }
+
+    private static string Describe(List<Item> items, string indent = "") =>
+        string.Concat(items.Select(item => $"{indent}{item.Text} #{item.Command} {item.State:X}\n{Describe(item.Children, indent + "  ")}"));
+
+    private static AppSettings WithDisk()
+    {
+        var settings = new AppSettings();
+        settings.Add("disk:R&D disk", "R&D");
+        return settings;
+    }
+
+    public static TheoryData<Language> Languages => new(Enum.GetValues<Language>());
+
+    [Theory]
+    [MemberData(nameof(Languages))]
+    public void Every_row_has_a_text_and_a_command_of_its_own(Language language)
+    {
+        var settings = WithDisk();
+        settings.Language = language;
+        var leaves = Read(settings).SelectMany(item => item.Leaves).ToArray();
+        Assert.All(leaves, item => Assert.False(string.IsNullOrWhiteSpace(item.Text)));
+        Assert.All(leaves, item => Assert.True(item.Command > 0));
+        Assert.Equal(leaves.Length, leaves.Select(item => item.Command).Distinct().Count());
+    }
+
+    [Fact]
+    public void Every_enabled_row_does_something_and_a_chosen_one_is_then_checked()
+    {
+        foreach (var item in Read(WithDisk()).SelectMany(item => item.Leaves).Where(item => item.Enabled && item.Command is not (MenuCommand.Autostart or MenuCommand.Exit)))
+        {
+            var settings = WithDisk();
+            Assert.True(MenuCommand.Apply(settings, item.Command, Sensors, (_, name) => name + "!", out _), item.Text);
+            bool isChoice = item.Command < MenuCommand.Add && item.Command != MenuCommand.Temperatures;
+            if (isChoice) Assert.True(Read(settings).SelectMany(row => row.Leaves).Single(row => row.Command == item.Command).IsChecked, item.Text);
+        }
+    }
+
+    [Fact]
+    public void Items_are_marked_by_whether_they_are_on_the_strip()
+    {
+        var settings = WithDisk();
+        settings.Update(settings.Entries[1] with { Visible = false });
+        var rows = Read(settings);
+        Assert.Equal(["CPU", "GPU", "RAM", "R&&D"], rows.Take(4).Select(row => row.Text));
+        Assert.Equal([true, false, true, true], rows.Take(4).Select(row => row.IsChecked));
+    }
+
+    [Fact]
+    public void Sensors_are_offered_with_their_values_unless_they_are_already_used()
+    {
+        var settings = WithDisk();
+        var offered = Read(settings).Single(row => row.Text == MenuTexts.For(Language.English).AddTemperature);
+        Assert.Equal(["CPU\t50°", "R&&D disk\t40°", "Motherboard 1: Thermistor 0\t31°"], offered.Children.Select(row => row.Text.Replace(" °C", "°").Replace("°C", "°")));
+        Assert.Equal([true, false, true], offered.Children.Select(row => row.Enabled));
+        Assert.Equal([false, true, false], offered.Children.Select(row => row.IsChecked));
+    }
+
+    [Fact]
+    public void Nothing_can_be_added_without_sensors_or_when_the_strip_is_full()
+    {
+        string title = MenuTexts.For(Language.English).AddTemperature;
+        Assert.False(Read(new(), []).Single(row => row.Text == title).Enabled);
+        var full = new AppSettings();
+        for (int i = 1; i <= AppSettings.MaxAdded; i++) full.Add(SensorId.Board(i), "");
+        Assert.False(Read(full).Single(row => row.Text == title).Enabled);
+    }
+
+    [Theory]
+    [InlineData(StripStyle.Line, true, true)]
+    [InlineData(StripStyle.Big, true, false)]
+    [InlineData(StripStyle.Columns, false, false)]
+    public void Choices_without_an_effect_are_disabled(StripStyle style, bool modes, bool graphs)
+    {
+        var rows = Read(new() { Style = style });
+        Assert.Equal(graphs, rows.Single(row => row.Text == MenuTexts.For(Language.English).GraphType).Enabled);
+        Assert.Equal(modes, rows[0].Children.Single(row => row.Command == MenuCommand.Entry(0, MenuCommand.Mode)).Enabled);
+    }
+
+    [Fact]
+    public void The_ends_of_the_strip_cannot_be_moved_further()
+    {
+        var rows = Read(new());
+        bool CanMove(int index, int action) => rows[index].Children.Single(row => row.Command == MenuCommand.Entry(index, action)).Enabled;
+        Assert.Equal([false, true, true, true, true, false], new[] { CanMove(0, MenuCommand.Left), CanMove(0, MenuCommand.Right), CanMove(1, MenuCommand.Left), CanMove(1, MenuCommand.Right), CanMove(2, MenuCommand.Left), CanMove(2, MenuCommand.Right) });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Shows_whether_the_program_starts_with_windows(bool autostart) =>
+        Assert.Equal(autostart, Read(new(), autostart: autostart).Single(row => row.Command == MenuCommand.Autostart).IsChecked);
+
+    [Fact]
+    public void After_dragging_the_rewritten_rows_match_a_new_menu()
+    {
+        var settings = WithDisk();
+        var rewritten = WithMenu(settings, Sensors, (menu, marks) =>
+        {
+            settings.MoveTo(3, 0);
+            for (int i = 0; i <= 3; i++) StripMenu.WriteEntry(menu, i, settings, marks, replace: true);
+            return ReadItems(menu);
+        });
+        Assert.Equal(["R&&D", "CPU", "GPU", "RAM"], rewritten.Take(4).Select(row => row.Text));
+        Assert.Equal(Describe(Read(settings)), Describe(rewritten));
+    }
+
+    [Fact]
+    public void Opening_the_menu_again_and_again_leaves_nothing_behind()
+    {
+        var settings = WithDisk();
+        void OpenAndDrag() => WithMenu(settings, Sensors, (menu, marks) =>
+        {
+            for (int i = 0; i < settings.Entries.Count; i++) StripMenu.WriteEntry(menu, i, settings, marks, replace: true);
+            return 0;
+        });
+        for (int i = 0; i < 5; i++) OpenAndDrag();
+        var before = Resources.Count();
+        for (int i = 0; i < 100; i++) OpenAndDrag();
+        var after = Resources.Count();
+        Assert.InRange(after.Gdi, 0, before.Gdi + 5);
+        Assert.InRange(after.User, 0, before.User + 5);
+    }
+
+    [LibraryImport("user32")]
+    private static partial int GetMenuItemCount(nint menu);
+    [LibraryImport("user32")]
+    private static partial nint GetSubMenu(nint menu, int position);
+    [LibraryImport("user32")]
+    private static partial int GetMenuItemID(nint menu, int position);
+    [LibraryImport("user32")]
+    private static partial uint GetMenuState(nint menu, int item, uint flags);
+    [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int GetMenuStringW(nint menu, int item, [Out] char[] text, int length, uint flags);
+}

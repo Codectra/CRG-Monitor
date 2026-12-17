@@ -20,6 +20,19 @@ public class TemperatureTests
     }
 
     [Theory]
+    [InlineData("AMD Ryzen 7 2700X Eight-Core Processor", 60)]
+    [InlineData("AMD Ryzen 5 1600X Six-Core Processor", 50)]
+    [InlineData("AMD Ryzen 7 1700X Eight-Core Processor", 50)]
+    [InlineData("AMD Ryzen 7 1800X Eight-Core Processor", 50)]
+    [InlineData("AMD Ryzen Threadripper 1950X 16-Core Processor", 43)]
+    [InlineData("AMD Ryzen Threadripper 2990WX 32-Core Processor", 43)]
+    [InlineData("AMD Ryzen 7 2700 Eight-Core Processor", 70)]
+    [InlineData("AMD Ryzen 7 9800X3D 8-Core Processor", 70)]
+    [InlineData("", 70)]
+    public void Some_older_ryzens_report_more_than_they_have(string processor, double celsius) =>
+        Assert.Equal(celsius, SensorDecoder.Ryzen(Ryzen(70), processor));
+
+    [Theory]
     [InlineData(0x0190, 25.0)]
     [InlineData(0x02D4, 45.25)]
     [InlineData(0xE2D7, 45.25)] // unused bits are ignored

@@ -16,30 +16,29 @@ internal sealed unsafe class StripWindow
     private const uint SampleReady = Native.WM_APP + 1;
     private const int PlacementIntervalMs = 500, HistoryLength = 240;
 
-    private const int CommandTemperatures = 1, CommandAutostart = 2, CommandExit = 3, CommandRefresh = 10, CommandStyle = 20,
-        CommandTheme = 30, CommandGraph = 40, CommandLanguage = 60, CommandAdd = 500, CommandEntry = 1000, CommandsPerEntry = 50;
-    // Commands of one item, counted from its first one.
-    private const int EntryShow = 0, EntryMode = 1, EntryLeft = 4, EntryRight = 5, EntryRename = 6, EntryRemove = 7, EntryLimit = 10;
-
     private static StripWindow s_current = null!;
 
     private readonly AppSettings _settings;
+    private readonly string _taskbarClass;
     private readonly StripRenderer _renderer = new();
     private readonly Dictionary<string, History> _histories = [];
     private readonly uint _taskbarCreated = Native.RegisterWindowMessageW("TaskbarCreated");
     private readonly nint _controller;
     private readonly Sampler _sampler;
 
-    private Snapshot _snapshot = new(null, null, null, []);
+    private static readonly Snapshot Nothing = new(null, null, null, []);
+
+    private Snapshot _snapshot = Nothing;
+    private long _shownAt;
     private volatile Snapshot? _pending;
     private nint _strip, _owner;
     private (int Right, int Top, int Height, int TaskbarWidth, uint Dpi) _place;
     private bool _visible, _lightTheme, _asking;
 
-    private StripWindow(AppSettings settings)
+    private StripWindow(AppSettings settings, string taskbarClass)
     {
         s_current = this;
-        _settings = settings;
+        (_settings, _taskbarClass) = (settings, taskbarClass);
         _lightTheme = ReadLightTheme();
         nint instance = Native.GetModuleHandleW(0);
         RegisterClass(ControllerClass, instance, &ControllerProc);
@@ -48,7 +47,7 @@ internal sealed unsafe class StripWindow
         if (_controller == 0) throw new InvalidOperationException($"Cannot create the controller window, error {Marshal.GetLastSystemError()}.");
         Native.RegisterSuspendResumeNotification(_controller, 0);
         Native.SetTimer(_controller, 1, PlacementIntervalMs, 0);
-        UpdatePlacement();
+        Native.PostMessageW(_controller, Native.WM_TIMER, 1, 0); // The first one right away.
         _sampler = new(settings.RefreshSeconds * 1000, snapshot =>
         {
             _pending = snapshot;
@@ -56,12 +55,15 @@ internal sealed unsafe class StripWindow
         });
     }
 
-    public static void Run(AppSettings settings)
+    /// <summary>Shows the strip until the controller window is closed.</summary>
+    /// <param name="taskbarClass">Tests use a window of their own instead of the real taskbar.</param>
+    public static void Run(AppSettings settings, string taskbarClass = "Shell_TrayWnd")
     {
-        var window = new StripWindow(settings);
+        var window = new StripWindow(settings, taskbarClass);
         while (Native.GetMessageW(out var message, 0, 0, 0) > 0) Native.DispatchMessageW(message);
         window._sampler.Dispose();
         window._renderer.Dispose();
+        foreach (string name in (string[])[ControllerClass, StripClass]) Native.UnregisterClassW(name, Native.GetModuleHandleW(0));
     }
 
     [UnmanagedCallersOnly]
@@ -103,6 +105,7 @@ internal sealed unsafe class StripWindow
         {
             case Native.WM_TIMER:
                 UpdatePlacement();
+                HideOldValues();
                 return true;
             case SampleReady:
                 if (Interlocked.Exchange(ref _pending, null) is { } snapshot) Show(snapshot);
@@ -124,10 +127,20 @@ internal sealed unsafe class StripWindow
 
     private void Show(Snapshot snapshot)
     {
-        _snapshot = snapshot;
+        (_snapshot, _shownAt) = (snapshot, Environment.TickCount64);
         foreach (var entry in _settings.Entries) HistoryOf(entry).Add(StripRenderer.GraphPercent(entry, snapshot));
         Redraw();
     }
+
+    /// <summary>A driver that never answers stops the measuring. Then no value is better than an old one.</summary>
+    private void HideOldValues()
+    {
+        if (_snapshot == Nothing || !IsTooOld(Environment.TickCount64 - _shownAt, _settings.RefreshSeconds)) return;
+        _snapshot = Nothing;
+        Redraw();
+    }
+
+    internal static bool IsTooOld(long ageMs, int refreshSeconds) => ageMs > refreshSeconds * 1000 + 5000;
 
     private History HistoryOf(StripEntry entry)
     {
@@ -137,7 +150,7 @@ internal sealed unsafe class StripWindow
 
     private void UpdatePlacement()
     {
-        nint taskbar = Native.FindWindowW("Shell_TrayWnd", null);
+        nint taskbar = Native.FindWindowW(_taskbarClass, null);
         nint tray = taskbar == 0 ? 0 : Native.FindWindowExW(taskbar, 0, "TrayNotifyWnd", null);
         if (tray == 0 || !Native.GetWindowRect(taskbar, out var bar) || !Native.GetWindowRect(tray, out var area))
         {
@@ -208,14 +221,19 @@ internal sealed unsafe class StripWindow
         nint monitor = Native.MonitorFromWindow(taskbar, 2);
         var info = new MonitorInfo { Size = sizeof(MonitorInfo) };
         if (Native.MonitorFromWindow(active, 2) != monitor || !Native.GetMonitorInfoW(monitor, ref info) || !Native.GetWindowRect(active, out var rect)) return false;
-        bool covers = rect.Left <= info.Monitor.Left && rect.Top <= info.Monitor.Top && rect.Right >= info.Monitor.Right && rect.Bottom >= info.Monitor.Bottom;
-        if (!covers) return false;
-
-        // The Start menu and search are full-size system windows, the taskbar stays visible with them.
         char* name = stackalloc char[64];
         int length = Native.GetClassNameW(active, name, 64);
-        return !new ReadOnlySpan<char>(name, length).SequenceEqual("Windows.UI.Core.CoreWindow");
+        bool maximized = Native.IsZoomed(active) && (Native.GetWindowLongW(active, Native.GWL_STYLE) & Native.WS_CAPTION) == Native.WS_CAPTION;
+        return HidesTaskbar(rect, maximized, info.Monitor, info.Work, new(name, length));
     }
+
+    /// <param name="maximized">An ordinary maximized window with a title bar.</param>
+    internal static bool HidesTaskbar(Rect window, bool maximized, Rect monitor, Rect workArea, ReadOnlySpan<char> windowClass) =>
+        window.Left <= monitor.Left && window.Top <= monitor.Top && window.Right >= monitor.Right && window.Bottom >= monitor.Bottom
+        // The Start menu and search are full-size system windows, the taskbar stays visible with them.
+        && !windowClass.SequenceEqual("Windows.UI.Core.CoreWindow")
+        // With an automatically hidden taskbar a maximized window covers everything, but the taskbar can still slide over it.
+        && !(maximized && workArea == monitor);
 
     private static bool ReadLightTheme()
     {
@@ -227,38 +245,19 @@ internal sealed unsafe class StripWindow
     {
         if (_asking) return;
         var sensors = _snapshot.Sensors;
-        var texts = MenuTexts.For(_settings.Language);
         using var marks = new MenuMarks(_place.Dpi / 96.0);
-        nint menu = Native.CreatePopupMenu();
+        nint menu = StripMenu.Create(_settings, sensors, marks, Autostart.Enabled);
         int command;
         bool dragged = false;
         try
         {
-            for (int i = 0; i < _settings.Entries.Count; i++) AddEntry(menu, i, texts, marks);
-            AddItem(menu, CommandTemperatures, texts.Temperatures, _settings.ShowTemperatures);
-            AddSensors(menu, sensors, texts);
-            AddSeparator(menu);
-            AddChoices<StripStyle>(menu, texts.Look, CommandStyle, texts.Name, _settings.Style);
-            // Two looks have no graph, or only a thin bar.
-            AddChoices<GraphStyle>(menu, texts.GraphType, CommandGraph, texts.Name, _settings.Graph, enabled: _settings.Style is not (StripStyle.Big or StripStyle.Columns));
-            AddChoices<ColorTheme>(menu, texts.Colors, CommandTheme, texts.Name, _settings.Theme);
-            nint refresh = Native.CreatePopupMenu();
-            foreach (int seconds in AppSettings.RefreshChoices)
-                AddItem(refresh, CommandRefresh + seconds, $"{seconds} s", _settings.RefreshSeconds == seconds, radio: true);
-            Native.AppendMenuW(menu, Native.MF_POPUP, refresh, texts.Refresh);
-            AddChoices<Language>(menu, texts.LanguageMenu, CommandLanguage, MenuTexts.OwnName, _settings.Language);
-            AddItem(menu, CommandAutostart, texts.Autostart, Autostart.Enabled);
-            AddSeparator(menu);
-            AddItem(menu, CommandExit, texts.Exit, false);
-            foreach (int item in (int[])[CommandTemperatures, CommandAutostart]) Native.SetMenuItemBitmaps(menu, item, 0, 0, marks.Check);
-
             Native.GetCursorPos(out var cursor);
             Native.SetForegroundWindow(_controller); // Without this the menu would not close on a click elsewhere.
             using var drag = new MenuDrag(menu, _settings.Entries.Count, marks.GripReach, (from, to) =>
             {
                 dragged = true;
                 _settings.MoveTo(from, to);
-                for (int i = Math.Min(from, to); i <= Math.Max(from, to); i++) AddEntry(menu, i, texts, marks, replace: true);
+                for (int i = Math.Min(from, to); i <= Math.Max(from, to); i++) StripMenu.WriteEntry(menu, i, _settings, marks, replace: true);
                 Redraw();
             });
             command = Native.TrackPopupMenuEx(menu,
@@ -268,53 +267,6 @@ internal sealed unsafe class StripWindow
         if (dragged) SettingsStore.Save(_settings);
         if (command != 0) Execute(command, sensors);
     }
-
-    /// <summary>Writes the row of one item with its submenu. The rows have the same order as the items on the strip.</summary>
-    /// <param name="replace">The row exists already. Windows then destroys its old submenu.</param>
-    private void AddEntry(nint menu, int index, MenuTexts texts, MenuMarks marks, bool replace = false)
-    {
-        var entry = _settings.Entries[index];
-        int command = CommandEntry + index * CommandsPerEntry;
-        bool hasGraph = _settings.Style != StripStyle.Columns;
-        nint submenu = Native.CreatePopupMenu();
-        AddItem(submenu, command + EntryShow, texts.Show, entry.Visible);
-        AddSeparator(submenu);
-        AddItem(submenu, command + EntryMode + (int)DisplayMode.Number, texts.Number, entry.Mode == DisplayMode.Number, radio: true, enabled: hasGraph);
-        AddItem(submenu, command + EntryMode + (int)DisplayMode.Graph, texts.Graph, entry.Mode == DisplayMode.Graph, radio: true, enabled: hasGraph);
-        AddItem(submenu, command + EntryMode + (int)DisplayMode.Both, texts.NumberAndGraph, entry.Mode == DisplayMode.Both, radio: true, enabled: hasGraph);
-        AddSeparator(submenu);
-        AddItem(submenu, command + EntryLeft, texts.MoveLeft, false, enabled: _settings.CanMove(entry.Id, -1));
-        AddItem(submenu, command + EntryRight, texts.MoveRight, false, enabled: _settings.CanMove(entry.Id, 1));
-        if (entry.Metric is null)
-        {
-            AddSeparator(submenu);
-            AddItem(submenu, command + EntryRename, texts.Rename, false);
-            nint limits = Native.CreatePopupMenu();
-            foreach (var (choice, limit) in StripEntry.LimitChoices.Index())
-                AddItem(limits, command + EntryLimit + choice, $"{limit} °C", entry.Limit == limit, radio: true);
-            Native.AppendMenuW(submenu, Native.MF_POPUP, limits, texts.RedFrom);
-            AddItem(submenu, command + EntryRemove, texts.Remove, false);
-        }
-        uint flags = Native.MF_POPUP | (entry.Visible ? Native.MF_CHECKED : 0);
-        if (replace) Native.ModifyMenuW(menu, index, Native.MF_BYPOSITION | flags, submenu, MenuText(entry.Title));
-        else Native.AppendMenuW(menu, flags, submenu, MenuText(entry.Title));
-        Native.SetMenuItemBitmaps(menu, index, Native.MF_BYPOSITION, marks.Grip, marks.CheckedGrip);
-    }
-
-    /// <summary>Offers every sensor with its current value. The ones that are already on the strip are only marked.</summary>
-    private void AddSensors(nint menu, SensorReading[] sensors, MenuTexts texts)
-    {
-        nint submenu = Native.CreatePopupMenu();
-        foreach (var (index, sensor) in sensors.Index())
-        {
-            bool used = _settings.Find(sensor.Id) is not null;
-            AddItem(submenu, CommandAdd + index, MenuText(sensor.Title(texts.Motherboard)) + "\t" + ValueText.Temperature(sensor.Celsius), used, enabled: !used);
-        }
-        Native.AppendMenuW(menu, Native.MF_POPUP | (sensors.Length > 0 && _settings.CanAdd ? 0 : Native.MF_GRAYED), submenu, texts.AddTemperature);
-    }
-
-    /// <summary>In a menu a single ampersand would underline the next letter.</summary>
-    private static string MenuText(string text) => text.Replace("&", "&&");
 
     /// <summary>Asks for a name. Null when the user cancels.</summary>
     private string? AskName(string sensor, string name)
@@ -327,88 +279,22 @@ internal sealed unsafe class StripWindow
         finally { _asking = false; }
     }
 
-    /// <summary>A submenu in which exactly one item is chosen. Item commands follow the order of the enum.</summary>
-    private static void AddChoices<T>(nint menu, string title, int firstCommand, Func<T, string> name, T current, bool enabled = true) where T : struct, Enum
-    {
-        nint submenu = Native.CreatePopupMenu();
-        foreach (var (index, choice) in Enum.GetValues<T>().Index())
-            AddItem(submenu, firstCommand + index, name(choice), EqualityComparer<T>.Default.Equals(choice, current), radio: true);
-        Native.AppendMenuW(menu, Native.MF_POPUP | (enabled ? 0 : Native.MF_GRAYED), submenu, title);
-    }
-
-    private static void AddItem(nint menu, int command, string text, bool isChecked, bool radio = false, bool enabled = true) =>
-        Native.AppendMenuW(menu, Native.MF_STRING | (isChecked ? Native.MF_CHECKED : 0) | (radio ? Native.MFT_RADIOCHECK : 0) | (enabled ? 0 : Native.MF_GRAYED), command, text);
-
-    private static void AddSeparator(nint menu) => Native.AppendMenuW(menu, Native.MF_SEPARATOR, 0, null);
-
     private void Execute(int command, SensorReading[] sensors)
     {
         switch (command)
         {
-            case CommandExit:
+            case MenuCommand.Exit:
                 Native.DestroyWindow(_controller);
                 return;
-            case CommandAutostart:
+            case MenuCommand.Autostart:
                 Autostart.Enabled = !Autostart.Enabled;
                 return;
-            case CommandTemperatures:
-                _settings.ShowTemperatures = !_settings.ShowTemperatures;
-                break;
-            case >= CommandEntry:
-                var (index, action) = Math.DivRem(command - CommandEntry, CommandsPerEntry);
-                ExecuteEntry(_settings.Entries[index], action);
-                break;
-            case >= CommandAdd:
-                string sensor = sensors[command - CommandAdd].Id;
-                if (AskName(sensor, SensorId.DefaultName(sensor)) is not { } name) return;
-                _settings.Add(sensor, name);
-                break;
-            case >= CommandLanguage:
-                _settings.Language = (Language)(command - CommandLanguage);
-                break;
-            case >= CommandGraph:
-                _settings.Graph = (GraphStyle)(command - CommandGraph);
-                break;
-            case >= CommandTheme:
-                _settings.Theme = (ColorTheme)(command - CommandTheme);
-                break;
-            case >= CommandStyle:
-                _settings.Style = (StripStyle)(command - CommandStyle);
-                break;
-            default:
-                _settings.RefreshSeconds = command - CommandRefresh;
-                _sampler.IntervalMs = _settings.RefreshSeconds * 1000;
-                break;
         }
+        if (!MenuCommand.Apply(_settings, command, sensors, AskName, out string? outdated)) return;
+        if (outdated is not null) _histories.Remove(outdated);
+        _sampler.IntervalMs = _settings.RefreshSeconds * 1000;
         SettingsStore.Save(_settings);
         Redraw();
-    }
-
-    private void ExecuteEntry(StripEntry entry, int action)
-    {
-        switch (action)
-        {
-            case EntryShow:
-                _settings.Update(entry with { Visible = !entry.Visible });
-                break;
-            case EntryLeft or EntryRight:
-                _settings.Move(entry.Id, action == EntryLeft ? -1 : 1);
-                break;
-            case EntryRename:
-                if (AskName(entry.Id, entry.Name) is { } name) _settings.Update(entry with { Name = name });
-                break;
-            case EntryRemove:
-                _settings.Remove(entry.Id);
-                _histories.Remove(entry.Id);
-                break;
-            case >= EntryLimit:
-                _settings.Update(entry with { Limit = StripEntry.LimitChoices[action - EntryLimit] });
-                _histories.Remove(entry.Id); // The old values were drawn for another limit.
-                break;
-            default:
-                _settings.Update(entry with { Mode = (DisplayMode)(action - EntryMode) });
-                break;
-        }
     }
 
     private static void RegisterClass(string name, nint instance, delegate* unmanaged<nint, uint, nint, nint, nint> procedure)

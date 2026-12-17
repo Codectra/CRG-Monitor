@@ -121,7 +121,8 @@ internal static unsafe partial class Native
         WM_DISPLAYCHANGE = 0x7E, WM_INITDIALOG = 0x110, WM_COMMAND = 0x111, WM_TIMER = 0x113, WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201, WM_LBUTTONUP = 0x202, WM_RBUTTONUP = 0x205, WM_POWERBROADCAST = 0x218, WM_APP = 0x8000;
     public const int PBT_APMRESUMEAUTOMATIC = 0x12, MA_NOACTIVATE = 3;
     public const uint WS_POPUP = 0x80000000, WS_EX_TOPMOST = 0x8, WS_EX_TOOLWINDOW = 0x80, WS_EX_LAYERED = 0x80000, WS_EX_NOACTIVATE = 0x8000000;
-    public const int SW_HIDE = 0, SW_SHOWNOACTIVATE = 4;
+    public const uint WS_CAPTION = 0xC00000;
+    public const int GWL_STYLE = -16, SW_HIDE = 0, SW_SHOWNOACTIVATE = 4;
     public const uint ULW_ALPHA = 2;
     public const uint MF_STRING = 0, MF_GRAYED = 0x1, MF_CHECKED = 0x8, MF_POPUP = 0x10, MF_SEPARATOR = 0x800, MFT_RADIOCHECK = 0x200, MF_BYPOSITION = 0x400;
     public const int COLOR_MENUTEXT = 7, COLOR_GRAYTEXT = 17, IDC_ARROW = 32512, IDC_HAND = 32649;
@@ -134,6 +135,9 @@ internal static unsafe partial class Native
     public static partial nint FindWindowExW(nint parent, nint after, string? className, string? title);
     [LibraryImport("user32")]
     public static partial ushort RegisterClassW(in WndClass wndClass);
+    [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool UnregisterClassW(string className, nint instance);
     [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)]
     public static partial nint CreateWindowExW(uint exStyle, string className, string title, uint style, int x, int y, int width, int height, nint parent, nint menu, nint instance, nint param);
     [LibraryImport("user32")]
@@ -155,6 +159,11 @@ internal static unsafe partial class Native
     public static partial bool GetWindowRect(nint hwnd, out Rect rect);
     [LibraryImport("user32")]
     public static partial uint GetDpiForWindow(nint hwnd);
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool IsZoomed(nint hwnd);
+    [LibraryImport("user32")]
+    public static partial uint GetWindowLongW(nint hwnd, int index);
     [LibraryImport("user32")]
     public static partial nint GetForegroundWindow();
     [LibraryImport("user32")]

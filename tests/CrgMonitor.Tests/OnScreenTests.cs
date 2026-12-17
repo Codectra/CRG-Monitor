@@ -1,0 +1,94 @@
+using CrgMonitor;
+
+/// <summary>Uses the menu and the name window like a person does.</summary>
+public class OnScreenTests
+{
+    private const string MenuClass = "#32768", DialogClass = "#32770";
+    private const uint KeyDown = 0x100, GetMenu = 0x1E1;
+    private const int Enter = 0x0D, Escape = 0x1B, Up = 0x26, LeftButton = 1, OkId = 1, CancelId = 2, EditId = 100;
+
+    private static void OpenMenu(RunningStrip strip)
+    {
+        RunningStrip.WaitUntil(() => strip.IsVisible);
+        Native.PostMessageW(strip.Window, Native.WM_RBUTTONUP, 0, 0);
+        RunningStrip.WaitUntil(() => strip.Find(MenuClass) is not 0 and var menu && Native.IsWindowVisible(menu));
+    }
+
+    private static void Press(RunningStrip strip, int key) => Native.PostMessageW(strip.Controller, KeyDown, key, 0);
+
+    [ServerFact]
+    public void The_menu_opens_on_a_right_click_and_its_last_item_ends_the_program()
+    {
+        using var taskbar = new FakeTaskbar();
+        using var strip = new RunningStrip(new());
+        OpenMenu(strip);
+        Press(strip, Escape);
+        RunningStrip.WaitUntil(() => strip.Find(MenuClass) == 0);
+        OpenMenu(strip);
+        Press(strip, Up);
+        Press(strip, Enter);
+        RunningStrip.WaitUntil(() => !strip.IsRunning);
+    }
+
+    [ServerFact]
+    public void An_item_can_be_dragged_by_its_dots_and_the_order_is_saved()
+    {
+        File.Delete(TestSetup.Settings);
+        var settings = new AppSettings();
+        using var taskbar = new FakeTaskbar();
+        using var strip = new RunningStrip(settings);
+        OpenMenu(strip);
+        nint window = strip.Find(MenuClass), menu = RunningStrip.Send(window, GetMenu);
+        nint At(int row)
+        {
+            Assert.True(Native.GetMenuItemRect(0, menu, row, out var place));
+            return (nint)(uint)((place.Top + place.Bottom) / 2 << 16 | place.Left + 10 & 0xFFFF);
+        }
+        Native.PostMessageW(window, Native.WM_LBUTTONDOWN, LeftButton, At(0));
+        Native.PostMessageW(window, Native.WM_MOUSEMOVE, LeftButton, At(1));
+        Native.PostMessageW(window, Native.WM_MOUSEMOVE, LeftButton, At(2));
+        Native.PostMessageW(window, Native.WM_LBUTTONUP, 0, At(2));
+        RunningStrip.WaitUntil(() => settings.Entries[2].Id == "cpu");
+        Assert.NotEqual(0, strip.Find(MenuClass)); // the menu stays open
+        Press(strip, Escape);
+        RunningStrip.WaitUntil(() => File.Exists(TestSetup.Settings));
+        Assert.Equal(["gpu", "ram", "cpu"], SettingsStore.Load().Entries.Select(entry => entry.Id));
+    }
+
+    [ServerFact]
+    public void The_name_window_returns_the_entered_name_or_nothing()
+    {
+        Assert.Equal("Voda", Ask(dialog =>
+        {
+            Assert.Equal("Old name", TextOf(dialog));
+            Native.SetDlgItemTextW(dialog, EditId, "Voda");
+            Native.PostMessageW(dialog, Native.WM_COMMAND, OkId, 0);
+        }));
+        Assert.Null(Ask(dialog => Native.PostMessageW(dialog, Native.WM_COMMAND, CancelId, 0)));
+    }
+
+    private static string? Ask(Action<nint> answer)
+    {
+        string? result = "nothing yet";
+        uint threadId = 0;
+        using var started = new ManualResetEventSlim();
+        var thread = new Thread(() =>
+        {
+            threadId = Native.GetCurrentThreadId();
+            started.Set();
+            result = NameDialog.Ask(0, MenuTexts.For(Language.Slovak), "R&D sensor = 40 °C", "Old name");
+        });
+        thread.Start();
+        started.Wait();
+        RunningStrip.WaitUntil(() => RunningStrip.Find(threadId, DialogClass) is not 0 and var dialog && Native.IsWindowVisible(dialog));
+        answer(RunningStrip.Find(threadId, DialogClass));
+        Assert.True(thread.Join(5000));
+        return result;
+    }
+
+    private static unsafe string TextOf(nint dialog)
+    {
+        char* text = stackalloc char[64];
+        return new(text, 0, (int)Native.GetDlgItemTextW(dialog, EditId, text, 64));
+    }
+}
