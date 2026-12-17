@@ -13,8 +13,6 @@ public class SamplerTests
             int Count() { lock (snapshots) return snapshots.Count; }
             RunningStrip.WaitUntil(() => Count() >= 3);
             sampler.RequestReset();
-            RunningStrip.WaitUntil(() => Count() >= 5);
-            for (int interval = 60; interval < 70; interval++) sampler.IntervalMs = interval;
             int before = Count();
             RunningStrip.WaitUntil(() => Count() >= before + 5);
         }
@@ -27,6 +25,18 @@ public class SamplerTests
             Assert.Null(snapshot.Temperature(SensorId.Cpu)); // only the service knows it
         });
         Assert.Equal(errors, File.Exists(TestSetup.ErrorLog) ? File.ReadAllText(TestSetup.ErrorLog) : "");
+    }
+
+    [Fact]
+    public void After_a_change_of_the_interval_the_next_values_come_after_the_new_one()
+    {
+        int count = 0;
+        using var sampler = new Sampler(60_000, _ => count++, section: @"Local\CrgMonitorTest-nothing");
+        RunningStrip.WaitUntil(() => count == 1);
+        sampler.IntervalMs = 500;
+        Thread.Sleep(250);
+        Assert.Equal(1, count); // loads measured over a few milliseconds would be nonsense
+        RunningStrip.WaitUntil(() => count == 2, seconds: 3);
     }
 
     [Fact]

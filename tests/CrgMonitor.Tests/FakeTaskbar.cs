@@ -158,12 +158,12 @@ internal sealed unsafe partial class RunningStrip : IDisposable
         return result;
     }
 
-    public static void WaitUntil(Func<bool> condition)
+    public static void WaitUntil(Func<bool> condition, double seconds = 10)
     {
         var time = Stopwatch.StartNew();
         while (!condition())
         {
-            Assert.True(time.Elapsed.TotalSeconds < 10, "Waited too long.");
+            Assert.True(time.Elapsed.TotalSeconds < seconds, "Waited too long.");
             Thread.Sleep(10);
         }
     }

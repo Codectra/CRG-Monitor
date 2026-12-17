@@ -100,10 +100,10 @@ public class ServiceTests
             RunningStrip.WaitUntil(() => cpu.Closed > closed && ram.Closed > 0 && board.Closed > 0);
             RunningStrip.WaitUntil(() => Shown(SensorId.Cpu) == 75 && Shown(SensorId.Ram) == 43);
 
-            // A stopped service leaves no old values.
+            // A stopped service leaves no values, not even for the five seconds after which they would be too old.
             stop.Set();
             Assert.True(service.Join(5000));
-            RunningStrip.WaitUntil(() => Shown(SensorId.Cpu) is null && Shown(SensorId.Ram) is null && Shown(SensorId.Board(1)) is null);
+            RunningStrip.WaitUntil(() => Shown(SensorId.Cpu) is null && Shown(SensorId.Ram) is null && Shown(SensorId.Board(1)) is null, seconds: 2);
         }
     }
 
