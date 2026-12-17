@@ -1,4 +1,5 @@
 # The PawnIO driver is not watched here. Its version and checksum are in installer/CrgMonitor.iss.
+# Dependabot installs the .NET version from global.json, without it the NuGet packages cannot be checked.
 version: 2
 updates:
   - package-ecosystem: nuget
