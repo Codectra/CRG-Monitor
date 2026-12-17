@@ -48,23 +48,35 @@ Settings are stored in `%LOCALAPPDATA%\CrgMonitor\settings.ini`.
 | CPU and RAM load | everything | no |
 | GPU load and temperature | graphics cards whose driver reports them to Windows | no |
 | NVMe drive temperature | NVMe drives | no |
-| CPU temperature | AMD Ryzen | yes |
-| RAM temperature | DDR5 modules with a sensor on boards with an AMD processor | yes |
-| Motherboard sensors | boards with a Nuvoton NCT6683, NCT6686 or NCT6687 chip | yes |
+| CPU temperature | AMD Ryzen; Intel Core of the 2nd generation (2011) or newer; most AMD FX, A-series and Athlon processors since 2012 | yes |
+| RAM temperature | DDR5 modules, and those DDR4 and DDR3 modules that have a sensor | yes |
+| Motherboard sensors | boards with a Nuvoton NCT6683, NCT6686, NCT6687 or NCT6775 to NCT6799 chip, or an ITE IT86xx or IT87xx chip | yes |
 
 A value that cannot be read is shown as `–`, never as an old or made-up number.
 
-So far it has been tested only on one desktop with a Ryzen processor, a Radeon graphics card, DDR5 memory and an NCT6686 chip. Reports from other computers are welcome.
+Not supported: liquid coolers that report their temperature only over USB, the memory of Intel workstations and servers, and the sensors of most notebook motherboards.
 
-Windows 10 (21H2 or newer) is only checked automatically, on a Windows Server with the same taskbar. Nobody has used CRG Monitor on it yet.
+## Tested on
 
-Not supported: temperatures of Intel processors, and liquid coolers that report their temperature only over USB.
+| Computer | Windows | Processor | Graphics card | Memory | Motherboard chip | Drive | Result |
+|---|---|---|---|---|---|---|---|
+| Desktop, ASRock X870 Steel Legend WiFi | 11 Pro 26H2 | AMD Ryzen 7 9800X3D | AMD Radeon RX 9070 XT | DDR5 | Nuvoton NCT6686 | Samsung 990 PRO | everything works |
+| GitHub Actions, virtual | Server 2025 | – | – | – | – | – | installing, running and removing works, there are no sensors |
+| GitHub Actions, virtual | Server 2022, the same taskbar as Windows 10 | – | – | – | – | – | installing, running and removing works, there are no sensors |
+
+**Not tried on a real computer yet:** Windows 10, Intel processors and AMD processors before Ryzen, NVIDIA and Intel graphics, DDR4 and DDR3, DDR5 on Intel boards, all other motherboard chips, and notebooks. Reading these processors, memory modules and chips follows what the Linux drivers and LibreHardwareMonitor know about them, and is tested only with pretend hardware.
+
+If you have such a computer, please [tell us](../../issues) how it went, also when everything works. This prints what the service can read, run it in PowerShell as administrator:
+
+```powershell
+& "$env:ProgramFiles\CRG Monitor\CrgMonitorTemp.exe" --once
+```
 
 ## How it works
 
 - `CrgMonitor.exe` draws the strip and runs without administrator rights.
 - `CrgMonitorTemp.exe` is a small Windows service that reads the temperatures which need the driver. It publishes them in shared memory that the app can only read, and it accepts no commands.
-- The service only reads sensors. The motherboard chip also controls fans and pumps, so a test makes sure that the service never writes to its value registers.
+- The service only reads sensors. The motherboard chip also controls fans and pumps, so tests make sure that the service writes to it only to choose what to read. The one exception is a setting by which some Nuvoton chips hide their sensors, the service turns it off.
 
 Some anti-cheat systems are known to object to low-level drivers such as PawnIO. If a game complains, uninstall PawnIO and restart Windows. CRG Monitor keeps working without those temperatures.
 

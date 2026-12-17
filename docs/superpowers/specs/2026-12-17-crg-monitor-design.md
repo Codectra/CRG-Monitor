@@ -77,7 +77,15 @@ Tri časti:
 2. **Služba na teploty** – tiež natívny `.exe`. Číta iba teploty CPU, RAM a snímačov pripojených na dosku priamo cez PawnIO a zapisuje ich do zdieľanej pamäte, ktorú môže aplikácia len čítať. Neprijíma žiadne príkazy.
 3. **Inštalátor** – Inno Setup. Nainštaluje aplikáciu a službu a zapne samospustenie. Predvolená je angličtina, vybrať sa dá 13 jazykov (ako v menu, len bez čínštiny, ktorú Inno Setup oficiálne nemá) a aplikácia zvolený jazyk pri prvom spustení prevezme. Pred kopírovaním zavrie bežiaci pásik aj z iného priečinka a zastaví službu. Pri inštalácii cez staršiu verziu ostanú nastavenia. Ak chýba PawnIO, ponúkne zaškrtnuté políčko, stiahne oficiálnu verziu 2.2.0 z GitHubu autora, overí kontrolný súčet a nainštaluje ju potichu. Pri chybe alebo bez internetu sa zvyšok nainštaluje aj tak a inštalátor odkáže na pawnio.eu. Existujúci PawnIO nechá tak. Novšia verzia PawnIO znamená zmeniť v `CrgMonitor.iss` verziu, adresu aj súčet.
 
-Zmena oproti prvej verzii návrhu (17. 12. 2026, kvôli ľahkosti): WinForms nahradilo čisté Win32, LibreHardwareMonitorLib nahradil priamy prístup cez PawnIO a named pipe nahradila zdieľaná pamäť. Teplota CPU preto v prvej verzii funguje len na procesoroch AMD Ryzen. Na Inteli sa zobrazí `–`.
+Zmena oproti prvej verzii návrhu (17. 12. 2026, kvôli ľahkosti): WinForms nahradilo čisté Win32, LibreHardwareMonitorLib nahradil priamy prístup cez PawnIO a named pipe nahradila zdieľaná pamäť. Teplota CPU preto v prvej verzii fungovala len na procesoroch AMD Ryzen.
+
+Doplnené neskôr toho istého dňa, podľa dokumentácie a bez vyskúšania na skutočnom počítači:
+
+- Procesory Intel od 2. generácie Core: modul `IntelMSR`, registre `0x1B1` (koľko stupňov chýba do limitu) a `0x1A2` (limit).
+- Procesory AMD pred Ryzenom (rodiny 15h a 16h): modul `AMDFamily10`, register `0xA4`, pri posledných APU rodiny 15h `0xD8200CA4`.
+- Pamäte na doskách Intel: modul `SmbusI801`. Pamäte DDR4 a DDR3, ak o sebe hovoria, že majú snímač: ten je na adrese `0x18` až `0x1F` (norma JEDEC JC-42.4).
+- Čipy dosiek Nuvoton NCT6775 až NCT6799 a ITE IT86xx a IT87xx. Ak má doska dva čipy ITE, čítajú sa oba.
+- Službe ostáva zákaz zapisovať hodnoty. Zapisuje len to, čo vyberá, čo sa má čítať, a pri čipoch od NCT6791 ešte vypne nastavenie, ktorým čip svoje snímače skrýva. To isté robí Linux aj LibreHardwareMonitor.
 
 Doplnené na žiadosť používateľa (17. 12. 2026): teplota RAM.
 

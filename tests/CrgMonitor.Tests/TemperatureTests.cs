@@ -33,6 +33,41 @@ public class TemperatureTests
         Assert.Equal(celsius, SensorDecoder.Ryzen(Ryzen(70), processor));
 
     [Theory]
+    [InlineData(45 << 3, 0, false, false, 45.0)]
+    [InlineData((45 << 3) + 5, 0, false, false, 45.625)]
+    [InlineData((45 + 49) << 3, 3, false, false, 45.0)]
+    [InlineData(((45 + 49) << 3) + 3, 3, false, true, 45.0)]   // an FX leaves the lowest bits undefined there
+    [InlineData(((45 + 49) << 3) + 3, 3, false, false, 45.375)]
+    [InlineData((45 << 3) + 3, 0, false, true, 45.375)]
+    [InlineData(45 << 3, 0, true, false, 45.0)]
+    [InlineData((45 + 49) << 3, 3, true, false, null)]         // the indirect register means something else there
+    [InlineData(45 << 3, 1, true, false, null)]
+    [InlineData(0, 0, false, false, null)]
+    [InlineData(0x7FF, 0, false, false, null)]
+    public void Decodes_processors_before_ryzen(int eighths, int range, bool indirect, bool coarse, double? expected) =>
+        Assert.Equal(expected, SensorDecoder.OlderAmd((uint)eighths << 21 | (uint)range << 16 | 0xFFF, indirect, coarse));
+
+    [Theory]
+    [InlineData(0x883D0800, 0x00640000, 39.0)]   // 61 degrees below 100
+    [InlineData(0x883D0800, 0x05691400, 44.0)]   // 61 degrees below 105, the other fields do not matter
+    [InlineData(0x88000003, 0x00640000, 100.0)]  // at the limit
+    [InlineData(0x883D0800, 0x00000000, 39.0)]   // a processor that does not tell its limit
+    [InlineData(0x00000000, 0x00640000, null)]   // a virtual computer answers zeros
+    [InlineData(0x083D0800, 0x00640000, null)]   // marked as not valid
+    [InlineData(0x00000800, 0x00640000, null)]   // the same with only an old alarm left, it must not look like 100
+    [InlineData(0xFFFFFFFF, 0x00640000, null)]
+    public void Decodes_intel_processors(ulong status, ulong target, double? expected) => Assert.Equal(expected, SensorDecoder.Intel(status, target));
+
+    [Theory]
+    [InlineData(0x0190, 25.0)]
+    [InlineData(0x02A4, 42.25)]
+    [InlineData(0xC2A4, 42.25)] // alarm bits are ignored
+    [InlineData(0x1FF0, null)]  // -1 °C
+    [InlineData(0x0000, null)]
+    [InlineData(0xFFFF, null)]
+    public void Decodes_sensors_of_older_memory(int register, double? expected) => Assert.Equal(expected, SensorDecoder.Jc42((ushort)register));
+
+    [Theory]
     [InlineData(0x0190, 25.0)]
     [InlineData(0x02D4, 45.25)]
     [InlineData(0xE2D7, 45.25)] // unused bits are ignored

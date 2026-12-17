@@ -24,7 +24,7 @@ if (Get-Service $name -ErrorAction SilentlyContinue) {
     Start-Sleep 2
 }
 New-Item -ItemType Directory -Force $target | Out-Null
-'CrgMonitorTemp.exe', 'AMDFamily17.bin', 'SmbusPIIX4.bin', 'LpcIO.bin' | ForEach-Object { Copy-Item (Join-Path $source $_) $target -Force }
+'CrgMonitorTemp.exe', '*.bin' | ForEach-Object { Copy-Item (Join-Path $source $_) $target -Force }
 $command = '"{0}"' -f (Join-Path $target 'CrgMonitorTemp.exe')
 New-Service -Name $name -BinaryPathName $command -DisplayName 'CRG Monitor temperatures' -StartupType Automatic | Out-Null
 sc.exe failure $name reset= 86400 actions= restart/5000/restart/30000/restart/60000 | Out-Null

@@ -62,7 +62,7 @@ public class BoardSensorsTests
     [Fact]
     public void Unknown_chip_is_searched_for_only_a_few_times_and_never_read()
     {
-        var board = new FakeBoard { ChipId = 0xD428 };
+        var board = new FakeBoard { ChipId = 0xC452 };
         var sensors = new BoardSensors(board);
         for (long now = 0; now < 3_600_000; now += 1000) Assert.All(sensors.Update(now), Assert.Null);
         Assert.Equal(5, board.Searches);

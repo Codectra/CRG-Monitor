@@ -6,7 +6,7 @@ public interface IBoardPorts
     /// <summary>Takes the lock that monitoring tools share. False when the bus is busy or not available.</summary>
     bool Lock();
     void Unlock();
-    /// <summary>Slot 0 is configured through ports 0x2E and 0x2F, slot 1 through 0x4E and 0x4F.</summary>
+    /// <summary>Slot 0 is configured through ports 0x2E and 0x2F, slot 1 through 0x4E and 0x4F. Forgets the ports that were allowed.</summary>
     bool SelectSlot(int slot);
     /// <summary>Lets the driver find the address of the opened chip and allow its ports.</summary>
     bool AllowChipPorts();
@@ -14,40 +14,37 @@ public interface IBoardPorts
     bool Write(ushort port, byte value);
 }
 
-/// <summary>
-/// Reads the temperature sensors connected to the motherboard, for example the water of a liquid cooler.
-/// Supports the Nuvoton NCT6683, NCT6686 and NCT6687 chips. The same chip drives the fans and the pump,
-/// so this class writes only to ports that choose what to read, never to the one that changes a value.
-/// </summary>
-public sealed class BoardSensors(IBoardPorts ports)
+/// <summary>Reads the temperature sensors connected to the motherboard, for example the water of a liquid cooler.</summary>
+/// <param name="second">Access to the second chip that some boards have. The driver allows the ports of one chip at a time.</param>
+public sealed class BoardSensors(IBoardPorts ports, IBoardPorts? second = null)
 {
     public const int Count = 11;
 
-    private const byte EnterConfig = 0x87, ExitConfig = 0xAA;
-    private const byte DeviceSelect = 0x07, ChipId = 0x20, AddressRegister = 0x60, MonitorDevice = 0x0B;
-    private const ushort FirstTemperature = 0x100, FirstSource = 0x1A0;
-    private const byte SourceMask = 0x7F;
-    private const byte PageFree = 0xFF;
-    private const int PageWaits = 5;
+    // Chips that name their inputs use numbers up to 0x7F, see SourceName.
+    internal const byte SystemSource = 0x80, CpuSocketSource = 0x81, ChipsetSource = 0x82, AuxiliarySource = 0x88;
 
     private const long ReadEveryMs = 2000, SearchEveryMs = 60_000, KeepMs = 10_000;
     private const int SearchAttempts = 5;
 
     private static readonly double?[] Nothing = new double?[Count];
 
+    private readonly List<BoardChip> _chips = [];
+    private readonly List<int> _chipIds = [];
     private double?[] _last = Nothing;
     private byte[] _sources = new byte[Count];
-    private ushort _address;
     private int _attemptsLeft = SearchAttempts;
     private long _nextAccess = long.MinValue, _lastSuccess;
 
     /// <summary>What is connected to each input as the chip describes it, see SourceName. All zeros when it does not say.</summary>
     public IReadOnlyList<byte> Sources => _sources;
 
+    /// <summary>The numbers of the chips that answered to the last search, also of those that are not supported.</summary>
+    public IReadOnlyList<int> ChipIds => _chipIds;
+
     /// <summary>Call as often as you like, the bus is used only when a new reading is due.</summary>
     public double?[] Update(long nowMs)
     {
-        if (nowMs < _nextAccess || _address == 0 && _attemptsLeft == 0) return _last;
+        if (nowMs < _nextAccess || _chips.Count == 0 && _attemptsLeft == 0) return _last;
         _nextAccess = nowMs + ReadEveryMs;
 
         double?[] values = Nothing;
@@ -55,14 +52,13 @@ public sealed class BoardSensors(IBoardPorts ports)
         {
             try
             {
-                if (_address == 0)
+                if (_chips.Count == 0)
                 {
                     _attemptsLeft--;
-                    _address = FindChip();
-                    if (_address != 0 && !ReadSources()) _address = 0;
-                    if (_address == 0) _nextAccess = nowMs + SearchEveryMs;
+                    Search();
+                    if (_chips.Count == 0) _nextAccess = nowMs + SearchEveryMs;
                 }
-                if (_address != 0) values = ReadAll();
+                if (_chips.Count > 0) values = Join(_chips.SelectMany(Read));
             }
             finally { ports.Unlock(); }
         }
@@ -75,7 +71,7 @@ public sealed class BoardSensors(IBoardPorts ports)
     /// <summary>Starts over, for example after the PC wakes up.</summary>
     public void Reset()
     {
-        _address = 0;
+        _chips.Clear();
         _attemptsLeft = SearchAttempts;
         _nextAccess = long.MinValue;
         _sources = new byte[Count];
@@ -84,7 +80,7 @@ public sealed class BoardSensors(IBoardPorts ports)
 
     /// <summary>
     /// The name of a kind of input, null when it is not a temperature. The chip knows how a sensor is connected,
-    /// but not what it measures. The numbers are the same as in the nct6683 driver of Linux.
+    /// but not what it measures. The numbers up to 0x7F are the same as in the nct6683 driver of Linux.
     /// </summary>
     public static string? SourceName(byte source) => source switch
     {
@@ -100,82 +96,53 @@ public sealed class BoardSensors(IBoardPorts ports)
         >= 0x3E and <= 0x41 => "DIMM " + ValueText.Number(source - 0x3E),
         >= 0x42 and <= 0x49 => "CPU (AMD TSI)",
         >= 0x50 and <= 0x57 => "Virtual " + ValueText.Number(source - 0x50),
+        SystemSource => "System",
+        CpuSocketSource => "CPU socket",
+        ChipsetSource => "Chipset",
+        >= AuxiliarySource and <= AuxiliarySource + 5 => "Auxiliary " + ValueText.Number(source - AuxiliarySource),
         _ => null,
     };
 
-    private ushort FindChip()
+    private void Search()
     {
-        for (int slot = 0; slot < 2; slot++)
+        _chipIds.Clear();
+        var sources = new List<byte>();
+        for (int slot = 0; slot < 2 && _chips.Count == 0; slot++)
         {
-            if (!ports.SelectSlot(slot)) continue;
-            ushort config = slot == 0 ? (ushort)0x2E : (ushort)0x4E;
-            ports.Write(config, EnterConfig);
-            ports.Write(config, EnterConfig);
-            try
+            Add(ports, slot);
+            // Only boards with an ITE chip are known to have a second one with more sensors.
+            if (slot == 0 && _chips is [IteChip] && second is not null && second.Lock())
             {
-                if ((ReadConfig(config, ChipId) & 0xFFF0) is not (0xC730 or 0xD440 or 0xD590) || !ports.AllowChipPorts()) continue;
-                ports.Write(config, DeviceSelect);
-                ports.Write((ushort)(config + 1), MonitorDevice);
-                int address = ReadConfig(config, AddressRegister);
-                if (address >= 0x100 && (address & 0xF007) == 0 && address == ReadConfig(config, AddressRegister)) return (ushort)address;
+                try { Add(second, 1); }
+                finally { second.Unlock(); }
             }
-            finally { ports.Write(config, ExitConfig); }
         }
-        return 0;
-    }
+        _sources = Join(sources);
 
-    private int ReadConfig(ushort config, byte register) => ReadConfigByte(config, register) << 8 | ReadConfigByte(config, (byte)(register + 1));
-
-    private byte ReadConfigByte(ushort config, byte register)
-    {
-        ports.Write(config, register);
-        return ports.Read((ushort)(config + 1)) ?? 0;
-    }
-
-    /// <summary>The same registers can hold voltages, so a temperature is only what the chip marks as one.</summary>
-    private bool ReadSources()
-    {
-        ushort page = WaitForPage();
-        var sources = new byte[Count];
-        for (int i = 0; i < Count; i++)
+        void Add(IBoardPorts access, int slot)
         {
-            if (ReadRegister(page, (ushort)(FirstSource + i)) is not byte source) return false;
-            sources[i] = (byte)(source & SourceMask);
+            var chip = BoardChip.Find(access, slot, out int id);
+            if (id != 0) _chipIds.Add(id);
+            // Some chips answer in both slots.
+            if (chip is null || _chips.Any(other => other.Address == chip.Address) || chip.ReadSources() is not { } inputs) return;
+            _chips.Add(chip);
+            sources.AddRange(inputs);
         }
-        _sources = sources;
-        return true;
     }
 
-    private ushort WaitForPage()
+    /// <summary>The second chip has its own access, the first one is already locked.</summary>
+    private double?[] Read(BoardChip chip)
     {
-        ushort page = (ushort)(_address + 4);
-        // Another program may be in the middle of a reading. If it never finishes, take the page over, as other tools do.
-        for (int i = 0; i < PageWaits && ports.Read(page) != PageFree; i++) Thread.Sleep(1);
-        return page;
+        if (chip.Ports == ports) return chip.ReadAll();
+        if (!chip.Ports.Lock()) return [];
+        try { return chip.ReadAll(); }
+        finally { chip.Ports.Unlock(); }
     }
 
-    private double?[] ReadAll()
+    private static T[] Join<T>(IEnumerable<T> inputs)
     {
-        ushort page = WaitForPage();
-        bool described = _sources.Any(source => SourceName(source) is not null);
-        var values = new double?[Count];
-        for (int i = 0; i < Count; i++)
-        {
-            if (described && SourceName(_sources[i]) is null) continue;
-            var register = (ushort)(FirstTemperature + i * 2);
-            if (ReadRegister(page, register) is byte whole && ReadRegister(page, (ushort)(register + 1)) is byte half)
-                values[i] = SensorDecoder.Board(whole, half);
-        }
-        return values;
-    }
-
-    private byte? ReadRegister(ushort page, ushort register)
-    {
-        bool chosen = ports.Write(page, PageFree)
-            && ports.Write(page, (byte)(register >> 8))
-            && ports.Write((ushort)(page + 1), (byte)register);
-        byte? value = chosen ? ports.Read((ushort)(page + 2)) : null;
-        ports.Write(page, PageFree);
-        return value;
+        var all = new T[Count];
+        foreach (var (index, input) in inputs.Take(Count).Index()) all[index] = input;
+        return all;
     }
 }

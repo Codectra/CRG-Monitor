@@ -18,6 +18,7 @@ internal static unsafe class TempService
     public static int PrintOnce()
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
+        Console.WriteLine(Processor.Name);
         using var cpuSensor = new CpuSensor();
         double? cpu = cpuSensor.Read(0);
         Console.WriteLine(cpu is double c ? $"CPU: {c:F1} °C" : $"CPU: {cpuSensor.Problem}");
@@ -29,14 +30,18 @@ internal static unsafe class TempService
             Console.WriteLine($"RAM module 0x{address:X2}: {ramSensor.Modules.Read(address):F1} °C");
 
         using var boardSensor = new BoardSensor();
-        if (boardSensor.Read(0) is not { } board)
+        var sensors = boardSensor.Read(0);
+        if (boardSensor.ChipIds.Count > 0)
+            Console.WriteLine($"Motherboard chip: {string.Join(", ", boardSensor.ChipIds.Select(id => $"0x{id:X4}"))}");
+        if (sensors is not { } board)
             Console.WriteLine($"Motherboard sensors: none found. {boardSensor.Problem}");
         else
             foreach (var (index, celsius) in board.Index())
             {
                 byte source = boardSensor.Sources[index];
+                if (celsius is null && source == 0) continue;
                 string title = new SensorReading(SensorId.Board(index + 1), 0, BoardSensors.SourceName(source) ?? "").Title("Motherboard");
-                Console.WriteLine(celsius is double b ? $"{title} = {b:F1} °C (kind 0x{source:X2})" : $"{title}: not a temperature (kind 0x{source:X2})");
+                Console.WriteLine(celsius is double b ? $"{title} = {b:F1} °C (kind 0x{source:X2})" : $"{title}: no temperature (kind 0x{source:X2})");
             }
         return cpu is null ? 1 : 0;
     }

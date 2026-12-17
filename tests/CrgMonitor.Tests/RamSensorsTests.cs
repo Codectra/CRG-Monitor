@@ -6,6 +6,7 @@ public class RamSensorsTests
     private sealed class Bus
     {
         public readonly Dictionary<(byte Address, byte Register), int> Registers = [];
+        public readonly HashSet<byte> Asked = [];
         public int Reads;
 
         public void Add(byte address, double celsius, int type = HubType, int capability = HasSensor, int config = SensorOn)
@@ -18,9 +19,28 @@ public class RamSensorsTests
 
         public void Heat(byte address, double celsius) => Registers[(address, 0x31)] = (int)(celsius * 4) << 2;
 
+        /// <summary>A DDR3 or DDR4 module: a memory with its description and a separate sensor that sends the high byte first.</summary>
+        public void AddOlder(int slot, double celsius, int kind = 0x0C, byte flagAt = 14, int flag = 0x80, int capability = 0x00EF, int config = 0x0000, int maker = 0x1C85)
+        {
+            byte memory = (byte)(0x50 + slot), sensor = (byte)(0x18 + slot);
+            Registers[(memory, 0)] = 0x1123;
+            Registers[(memory, 2)] = kind;
+            Registers[(memory, flagAt)] = flag;
+            Registers[(sensor, 0)] = Swap(capability);
+            Registers[(sensor, 1)] = Swap(config);
+            Registers[(sensor, 6)] = Swap(maker);
+            HeatOlder(slot, celsius);
+        }
+
+        public void HeatOlder(int slot, double celsius) => Registers[((byte)(0x18 + slot), 5)] = Swap((int)(celsius * 16) & 0x1FFF | 0xC000);
+
+        private static int Swap(int word) => word >> 8 & 0xFF | (word & 0xFF) << 8;
+
         public int? Read(byte address, byte register, bool word)
         {
             Reads++;
+            Asked.Add(address);
+            Assert.Equal(address < 0x50 || register is 0x00 or 0x31, word);
             return Registers.TryGetValue((address, register), out int value) ? value : null;
         }
     }
@@ -60,6 +80,48 @@ public class RamSensorsTests
     {
         var bus = new Bus();
         bus.Add(0x51, 40, type, capability, config);
+        Assert.Null(new RamSensors(bus.Read).Update(0));
+    }
+
+    [Theory]
+    [InlineData(0x0C, 14)] // DDR4
+    [InlineData(0x0B, 32)] // DDR3
+    public void Reads_the_separate_sensor_of_older_modules(int kind, byte flagAt)
+    {
+        var bus = new Bus();
+        bus.AddOlder(1, 38.25, kind, flagAt);
+        bus.AddOlder(3, 41.5, kind, flagAt);
+        var sensors = new RamSensors(bus.Read);
+        Assert.Equal(41.5, sensors.Update(0));
+        Assert.Equal([0x19, 0x1B], sensors.Addresses);
+        Assert.Equal([null, 38.25, null, 41.5, null, null, null, null], sensors.BySlot);
+        bus.HeatOlder(3, 45);
+        int reads = bus.Reads;
+        Assert.Equal(45, sensors.Update(10_000));
+        Assert.Equal(reads + 2, bus.Reads);
+    }
+
+    [Fact]
+    public void Older_modules_without_a_sensor_are_not_asked_for_it()
+    {
+        var bus = new Bus();
+        bus.AddOlder(0, 40, flag: 0x00);
+        bus.AddOlder(1, 40, kind: 0x0B); // the flag of DDR3 is elsewhere
+        bus.AddOlder(2, 40, kind: 0x08); // DDR2
+        Assert.Null(new RamSensors(bus.Read).Update(0));
+        Assert.DoesNotContain(bus.Asked, address => address < 0x50);
+    }
+
+    [Theory]
+    [InlineData(0x01EF, 0x0000, 0x1C85)] // not a register of such a sensor
+    [InlineData(0x00EF, 0x0100, 0x1C85)] // switched off, and it stays so
+    [InlineData(0x00EF, 0x8000, 0x1C85)]
+    [InlineData(0x00EF, 0x0000, 0x0000)]
+    [InlineData(0x00EF, 0x0000, 0xFFFF)]
+    public void Ignores_anything_else_at_the_address_of_an_older_sensor(int capability, int config, int maker)
+    {
+        var bus = new Bus();
+        bus.AddOlder(1, 40, capability: capability, config: config, maker: maker);
         Assert.Null(new RamSensors(bus.Read).Update(0));
     }
 

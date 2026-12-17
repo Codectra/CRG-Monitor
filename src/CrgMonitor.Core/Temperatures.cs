@@ -30,6 +30,26 @@ public static class SensorDecoder
         return Plausible(celsius);
     }
 
+    /// <summary>AMD processors before Ryzen, families 15h and 16h.</summary>
+    /// <param name="indirect">The register was read through the SMU, where only one of its ranges holds the temperature.</param>
+    /// <param name="coarse">The first processors of family 15h (FX) leave two bits of the shifted range undefined.</param>
+    public static double? OlderAmd(uint register, bool indirect = false, bool coarse = false)
+    {
+        uint range = register >> 16 & 3, eighths = register >> 21;
+        if (range == 3 && coarse) eighths &= 0x7FC;
+        return indirect && range != 0 ? null : Plausible(eighths * 0.125 - (range == 3 ? 49 : 0));
+    }
+
+    /// <summary>Intel processors tell how far they are from the temperature at which they slow down.</summary>
+    /// <param name="status">Register IA32_PACKAGE_THERM_STATUS.</param>
+    /// <param name="target">Register MSR_TEMPERATURE_TARGET.</param>
+    public static double? Intel(ulong status, ulong target)
+    {
+        const ulong valid = 1u << 31; // some processors clear it when they are too cold to measure
+        int limit = (int)(target >> 16 & 0xFF), distance = (int)(status >> 16 & 0xFF);
+        return (status & valid) == 0 ? null : Plausible((limit == 0 ? 100 : limit) - distance);
+    }
+
     /// <summary>Register MR49:MR50 of a DDR5 module: bits 2 to 12 hold a signed value in quarters of a degree.</summary>
     public static double? Ddr5(ushort register)
     {
@@ -38,8 +58,11 @@ public static class SensorDecoder
         return Plausible(quarters * 0.25);
     }
 
+    /// <summary>Register 5 of a JC-42.4 sensor, which older memory modules have: a signed 13-bit value in sixteenths of a degree.</summary>
+    public static double? Jc42(ushort register) => Plausible(((register & 0xFFF) - (register & 0x1000)) / 16.0);
+
     /// <summary>A signed whole number and a top bit worth half a degree.</summary>
-    public static double? Board(byte whole, byte half) => Plausible((sbyte)whole + (half >> 7) * 0.5);
+    public static double? Board(byte whole, byte half = 0) => Plausible((sbyte)whole + (half >> 7) * 0.5);
 
     private static double? Plausible(double celsius) => celsius is >= 1 and <= 125 ? celsius : null;
 }

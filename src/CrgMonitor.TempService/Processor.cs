@@ -4,19 +4,50 @@ using System.Text;
 
 namespace CrgMonitor.TempService;
 
+internal enum CpuVendor { Other, Amd, Intel }
+
+/// <summary>Processors whose temperature is read in the same way.</summary>
+internal enum CpuKind
+{
+    Unsupported,
+    Ryzen,
+    /// <summary>AMD families 15h and 16h, for example Athlon 5350.</summary>
+    OlderAmd,
+    /// <summary>The first models of family 15h, for example FX-8350.</summary>
+    Fx,
+    /// <summary>The last models of family 15h, for example A10-9700.</summary>
+    LateApu,
+    /// <summary>Intel with a sensor for the whole processor, which means the second generation of Core or newer.</summary>
+    Intel,
+}
+
 internal static class Processor
 {
-    public static bool IsAmd
+    public static CpuVendor Vendor
     {
         get
         {
-            if (!X86Base.IsSupported) return false;
+            if (!X86Base.IsSupported) return CpuVendor.Other;
             var (_, ebx, ecx, edx) = X86Base.CpuId(0, 0);
-            return ebx == 0x68747541 && edx == 0x69746E65 && ecx == 0x444D4163; // "AuthenticAMD"
+            return (ebx, edx, ecx) switch
+            {
+                (0x68747541, 0x69746E65, 0x444D4163) => CpuVendor.Amd, // "AuthenticAMD"
+                (0x756E6547, 0x49656E69, 0x6C65746E) => CpuVendor.Intel, // "GenuineIntel"
+                _ => CpuVendor.Other,
+            };
         }
     }
 
-    public static bool IsRyzen => IsAmd && Family(X86Base.CpuId(1, 0).Eax) >= 0x17;
+    public static CpuKind Kind
+    {
+        get
+        {
+            var vendor = Vendor;
+            if (vendor == CpuVendor.Other) return CpuKind.Unsupported;
+            bool hasThermalLeaf = X86Base.CpuId(0, 0).Eax >= 6;
+            return KindOf(vendor, X86Base.CpuId(1, 0).Eax, hasThermalLeaf ? X86Base.CpuId(6, 0).Eax : 0);
+        }
+    }
 
     /// <summary>For example "AMD Ryzen 7 9800X3D 8-Core Processor".</summary>
     public static string Name
@@ -32,5 +63,22 @@ internal static class Processor
         }
     }
 
-    internal static int Family(int signature) => (signature >> 8 & 0xF) + (signature >> 20 & 0xFF);
+    /// <param name="signature">Leaf 1 of CPUID: family, model and stepping.</param>
+    /// <param name="thermal">Leaf 6 of CPUID: what the processor can measure.</param>
+    internal static CpuKind KindOf(CpuVendor vendor, int signature, int thermal)
+    {
+        if (vendor == CpuVendor.Intel) return (thermal & 1 << 6) != 0 ? CpuKind.Intel : CpuKind.Unsupported;
+        if (vendor != CpuVendor.Amd) return CpuKind.Unsupported;
+        int family = (signature >> 8 & 0xF) + (signature >> 20 & 0xFF);
+        int model = signature >> 4 & 0xF | signature >> 12 & 0xF0;
+        return family switch
+        {
+            >= 0x17 => CpuKind.Ryzen,
+            0x16 => CpuKind.OlderAmd,
+            0x15 when model <= 0x0F => CpuKind.Fx,
+            0x15 when model is >= 0x60 and <= 0x7F => CpuKind.LateApu,
+            0x15 => CpuKind.OlderAmd,
+            _ => CpuKind.Unsupported,
+        };
+    }
 }
