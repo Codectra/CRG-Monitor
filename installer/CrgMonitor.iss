@@ -1,5 +1,6 @@
 ﻿; Build: build.ps1 in the parent folder, or ISCC installer\CrgMonitor.iss after publishing both projects into artifacts.
-#define AppVersion "1.0.0"
+; The version is only in Directory.Build.props. Windows adds a fourth number, which is removed here.
+#define AppVersion RemoveFileExt(GetVersionNumbersString("..\artifacts\app\CrgMonitor.exe"))
 #define Service "CrgMonitorTemp"
 ; The driver is downloaded from its author and not included, its setup program has no licence that would allow that.
 #define PawnIoVersion "2.2.0"
@@ -125,7 +126,9 @@ Source: "..\third_party\pawnio\COPYING.LGPL-2.1.txt"; DestDir: "{app}"; DestName
 Name: "{autoprograms}\CRG Monitor"; Filename: "{app}\CrgMonitor.exe"
 
 [Run]
-Filename: "{app}\CrgMonitor.exe"; Parameters: "--installed language={language}"; Flags: nowait runasoriginaluser
+Filename: "{app}\CrgMonitor.exe"; Parameters: "--installed language={language}"; Flags: nowait runasoriginaluser; Check: not IsUpdate
+; After an update the strip only comes back, with whatever its user has set.
+Filename: "{app}\CrgMonitor.exe"; Flags: nowait runasoriginaluser; Check: IsUpdate
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{localappdata}\CrgMonitor"
@@ -141,6 +144,13 @@ var
   DownloadPage: TDownloadWizardPage;
   PawnIoProblem: String;
   RestartWanted: Boolean;
+  StoppedStrip: String; // Set while the old version is stopped and the new one is not there yet.
+
+// The strip starts Setup with this after a click on Update.
+function IsUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:update|no}') = 'yes';
+end;
 
 function PawnIoInstalled: Boolean;
 begin
@@ -221,6 +231,7 @@ end;
 // Frees the files before they are replaced by a newer version. Unlike sc, net waits until the service has really stopped.
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
+  StoppedStrip := ExpandConstant('{app}\CrgMonitor.exe');
   CloseStrip;
   RunHidden('net.exe', 'stop {#Service}');
   Result := '';
@@ -247,12 +258,24 @@ var
 begin
   if CurStep = ssInstall then InstallPawnIo; // Not later, Setup asks NeedRestart before ssPostInstall.
   if CurStep <> ssPostInstall then Exit;
+  StoppedStrip := '';
   Error := InstallService;
   if Error <> 0 then
     SuppressibleMsgBox(FmtMessage(CustomMessage('ServiceFailed'), [IntToStr(Error)]), mbError, MB_OK, IDOK);
   if PawnIoProblem <> '' then
     if SuppressibleMsgBox(FmtMessage(CustomMessage('PawnIoFailed'), [PawnIoProblem]) + #13#10#13#10 + CustomMessage('PawnIoMissing'), mbError, MB_YESNO, IDNO) = IDYES then
       ShellExecAsOriginalUser('open', 'https://pawnio.eu/', '', '', SW_SHOWNORMAL, ewNoWait, Error);
+end;
+
+// An installation that was cancelled or failed must not leave the computer without the version that worked before.
+procedure DeinitializeSetup;
+var
+  Code: Integer;
+begin
+  if (StoppedStrip = '') or not FileExists(StoppedStrip) then Exit;
+  Log('Not finished, starting the previous version again');
+  RunHidden('net.exe', 'start {#Service}');
+  ExecAsOriginalUser(StoppedStrip, '', '', SW_SHOWNORMAL, ewNoWait, Code);
 end;
 
 // The person who confirms the removal as an administrator does not have to be the one who uses the strip.

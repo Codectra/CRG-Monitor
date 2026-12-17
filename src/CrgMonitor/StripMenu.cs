@@ -6,7 +6,8 @@ namespace CrgMonitor;
 internal static class StripMenu
 {
     /// <summary>The caller has to destroy the menu, and the marks only after it.</summary>
-    public static nint Create(AppSettings settings, SensorReading[] sensors, MenuMarks marks, bool autostart)
+    /// <param name="newVersion">Null when there is nothing to update to.</param>
+    public static nint Create(AppSettings settings, SensorReading[] sensors, MenuMarks marks, bool autostart, Version? newVersion = null, bool canUpdate = true)
     {
         var texts = MenuTexts.For(settings.Language);
         nint menu = Native.CreatePopupMenu();
@@ -24,9 +25,16 @@ internal static class StripMenu
         Native.AppendMenuW(menu, Native.MF_POPUP, refresh, texts.Refresh);
         AddChoices<Language>(menu, texts.LanguageMenu, MenuCommand.Language, MenuTexts.OwnName, settings.Language);
         AddItem(menu, MenuCommand.Autostart, texts.Autostart, autostart);
+        AddItem(menu, MenuCommand.CheckForUpdates, texts.CheckForUpdates, settings.CheckForUpdates);
         AddSeparator(menu);
+        AddItem(menu, MenuCommand.Version, "CRG Monitor " + Update.CurrentVersionText, false, enabled: false);
+        if (newVersion is not null)
+        {
+            AddItem(menu, MenuCommand.Update, string.Format(texts.UpdateTo, newVersion.ToString(3)), false, enabled: canUpdate);
+            Native.SetMenuDefaultItem(menu, MenuCommand.Update, 0); // bold
+        }
         AddItem(menu, MenuCommand.Exit, texts.Exit, false);
-        foreach (int item in (int[])[MenuCommand.Temperatures, MenuCommand.Autostart]) Native.SetMenuItemBitmaps(menu, item, 0, 0, marks.Check);
+        foreach (int item in (int[])[MenuCommand.Temperatures, MenuCommand.Autostart, MenuCommand.CheckForUpdates]) Native.SetMenuItemBitmaps(menu, item, 0, 0, marks.Check);
         return menu;
     }
 

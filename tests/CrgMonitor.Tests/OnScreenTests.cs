@@ -31,6 +31,20 @@ public class OnScreenTests
     }
 
     [ServerFact]
+    public void One_click_in_the_menu_starts_the_update()
+    {
+        var started = new List<string>();
+        using var taskbar = new FakeTaskbar();
+        using var strip = new RunningStrip(new(), new(argument => { started.Add(argument); return 0; }, () => new(1, 1, 0), Native.GetTickCount64()));
+        OpenMenu(strip);
+        Press(strip, Up);
+        Press(strip, Up);
+        Press(strip, Enter);
+        RunningStrip.WaitUntil(() => started.Count > 0);
+        Assert.Equal(["--update"], started);
+    }
+
+    [ServerFact]
     public void An_item_can_be_dragged_by_its_dots_and_the_order_is_saved()
     {
         Directory.CreateDirectory(TestSetup.Folder);

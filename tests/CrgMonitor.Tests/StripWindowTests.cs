@@ -76,6 +76,24 @@ public class StripWindowTests
         RunningStrip.WaitUntil(() => IsNextToTheTray(strip, taskbar));
     }
 
+    [Fact]
+    public void The_strip_looks_for_updates_by_itself_unless_it_is_turned_off()
+    {
+        // The minute after the start has already passed.
+        Updater WithCount(Action started) => new(_ => { started(); return 0; }, () => null, Native.GetTickCount64() - 120_000);
+        using var taskbar = new FakeTaskbar();
+        int on = 0, off = 0;
+        using (var strip = new RunningStrip(new(), WithCount(() => on++))) RunningStrip.WaitUntil(() => on > 0);
+        using (var strip = new RunningStrip(new() { CheckForUpdates = false }, WithCount(() => off++)))
+        {
+            RunningStrip.WaitUntil(() => strip.IsVisible);
+            strip.Post(Native.WM_TIMER);
+            strip.Settle();
+        }
+        Assert.Equal((1, 0), (on, off));
+        AssertNoErrors();
+    }
+
     [Theory]
     [InlineData(0, 0, 1920, 1080, "Game", true)]
     [InlineData(-8, -8, 1928, 1088, "Game", true)]

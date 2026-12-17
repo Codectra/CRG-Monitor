@@ -8,6 +8,7 @@ public class AppSettingsTests
         var s = AppSettings.Parse(text);
         Assert.Equal([new("cpu"), new("gpu"), new("ram")], s.Entries);
         Assert.True(s.ShowTemperatures);
+        Assert.True(s.CheckForUpdates);
         Assert.Equal(1, s.RefreshSeconds);
         Assert.False(s.FirstRunDone);
     }
@@ -20,6 +21,7 @@ public class AppSettingsTests
             ShowTemperatures = false,
             RefreshSeconds = 5,
             FirstRunDone = true,
+            CheckForUpdates = false,
         };
         s.Update(new("cpu", false, DisplayMode.Number));
         s.Update(new("gpu", true, DisplayMode.Graph));
@@ -33,6 +35,7 @@ public class AppSettingsTests
         Assert.False(r.ShowTemperatures);
         Assert.Equal(5, r.RefreshSeconds);
         Assert.True(r.FirstRunDone);
+        Assert.False(r.CheckForUpdates);
     }
 
     [Theory]

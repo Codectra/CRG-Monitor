@@ -11,6 +11,7 @@ public sealed class AppSettings
     public bool ShowTemperatures { get; set; } = true;
     public int RefreshSeconds { get; set; } = 1;
     public bool FirstRunDone { get; set; }
+    public bool CheckForUpdates { get; set; } = true;
     public StripStyle Style { get; set; } = StripStyle.Line;
     public Language Language { get; set; } = Language.English;
     public ColorTheme Theme { get; set; } = ColorTheme.Aurora;
@@ -89,6 +90,7 @@ public sealed class AppSettings
                 case "colors": settings.Theme = ParseName(value, settings.Theme, Name); break;
                 case "graph": settings.Graph = ParseName(value, settings.Graph, Name); break;
                 case "temperatures": settings.ShowTemperatures = ParseBool(value, settings.ShowTemperatures); break;
+                case "updates": settings.CheckForUpdates = ParseBool(value, settings.CheckForUpdates); break;
                 case "firstrundone": settings.FirstRunDone = ParseBool(value, settings.FirstRunDone); break;
                 case "refresh":
                     if (RefreshChoices.Contains(ParseNumber(value))) settings.RefreshSeconds = ParseNumber(value);
@@ -108,6 +110,7 @@ public sealed class AppSettings
         .Append("graph=").Append(Name(Graph)).Append('\n')
         .Append("temperatures=").Append(Format(ShowTemperatures)).Append('\n')
         .Append("refresh=").Append(ValueText.Number(RefreshSeconds)).Append('\n')
+        .Append("updates=").Append(Format(CheckForUpdates)).Append('\n')
         .Append("firstrundone=").Append(Format(FirstRunDone)).Append('\n')
         .ToString();
 
@@ -120,7 +123,8 @@ public sealed class AppSettings
         _ => "line",
     };
 
-    private static string Name(Language language) => language switch
+    /// <summary>The code that the settings and the installer use.</summary>
+    public static string Name(Language language) => language switch
     {
         Language.Slovak => "sk",
         Language.Czech => "cs",

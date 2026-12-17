@@ -42,7 +42,8 @@ internal sealed unsafe class StripRenderer : IDisposable
 
     public nint Dc => _dc;
 
-    public Size Draw(AppSettings settings, Snapshot snapshot, Func<StripEntry, History> history, int height, int taskbarWidth, uint dpi, bool lightTheme)
+    /// <param name="news">Puts a small dot into the corner, because the menu has something new.</param>
+    public Size Draw(AppSettings settings, Snapshot snapshot, Func<StripEntry, History> history, int height, int taskbarWidth, uint dpi, bool lightTheme, bool news = false)
     {
         // On a taskbar lower than the standard one everything shrinks to fit.
         double scale = Math.Min(dpi / 96.0, height / (StripLayout.ContentHeight + 2 * MinimumMargin));
@@ -78,6 +79,7 @@ internal sealed unsafe class StripRenderer : IDisposable
                 });
         }
         if (plan.Items.Length == 0) DrawDot(textColor);
+        if (news) DrawNews(StripColors.News(lightTheme));
         _canvas.AsSpan().CopyTo(new Span<uint>(_pixels, _canvas.Length));
         return new(_width, _height);
     }
@@ -156,6 +158,18 @@ internal sealed unsafe class StripRenderer : IDisposable
     {
         int size = Math.Max(2, (int)Math.Round(4 * _scale));
         Fill((_width - size) / 2, (_height - size) / 2, size, size, color, 160);
+    }
+
+    /// <summary>A round dot in the empty space right of the last item.</summary>
+    private void DrawNews(uint color)
+    {
+        double radius = 2.5 * _scale, centerX = _width - radius - _scale, centerY = radius + 4 * _scale;
+        for (int y = 0; y < Math.Min(_height, centerY + radius + 1); y++)
+            for (int x = Math.Max(0, (int)(centerX - radius - 1)); x < _width; x++)
+            {
+                double outside = Math.Sqrt(Math.Pow(x + 0.5 - centerX, 2) + Math.Pow(y + 0.5 - centerY, 2)) - radius;
+                Blend(y * _width + x, color, (uint)(Math.Clamp(0.5 - outside, 0, 1) * 255));
+            }
     }
 
     private void Fill(int left, int top, int width, int height, uint color, uint opacity)

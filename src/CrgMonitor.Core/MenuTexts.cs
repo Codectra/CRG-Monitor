@@ -15,7 +15,8 @@ public sealed record MenuTexts(
     string Look, string LookLine, string LookBig, string LookOverlay, string LookVertical, string LookColumns,
     string GraphType, string AreaLine, string Area, string Line, string Bars, string Blocks,
     string Colors, string Aurora, string Original, string Neon, string Sunset, string Ice,
-    string Refresh, string Autostart, string LanguageMenu, string Exit)
+    string Refresh, string Autostart, string LanguageMenu, string Exit,
+    string CheckForUpdates, string UpdateTo, string UpdateFailed)
 {
     public static string OwnName(Language language) => language switch
     {
@@ -71,7 +72,8 @@ public sealed record MenuTexts(
             "Vzhľad", "Text nad grafom", "Veľké percentá", "Text na grafe", "Názov zvislo", "Iba čísla",
             "Typ grafu", "Plocha s čiarou", "Plocha", "Čiara", "Stĺpce", "Kocky",
             "Farby", "Polárna žiara", "Pôvodné", "Neón", "Západ slnka", "Ľad",
-            "Obnovovanie", "Spúšťať s Windows", "Jazyk (Language)", "Ukončiť"),
+            "Obnovovanie", "Spúšťať s Windows", "Jazyk (Language)", "Ukončiť",
+            "Kontrolovať aktualizácie", "Aktualizovať na {0}", "Aktualizáciu sa nepodarilo stiahnuť. Skúste to neskôr."),
         Language.Czech => new(
             "Zobrazit", "Číslo", "Graf", "Číslo i graf", "Posunout doleva", "Posunout doprava",
             "Přidat teplotu", "Přejmenovat…", "Odebrat", "Červená od", "Deska", "Název", "Zrušit",
@@ -79,7 +81,8 @@ public sealed record MenuTexts(
             "Vzhled", "Text nad grafem", "Velká procenta", "Text na grafu", "Název svisle", "Pouze čísla",
             "Typ grafu", "Plocha s čárou", "Plocha", "Čára", "Sloupce", "Kostky",
             "Barvy", "Polární záře", "Původní", "Neon", "Západ slunce", "Led",
-            "Obnovování", "Spouštět s Windows", "Jazyk (Language)", "Ukončit"),
+            "Obnovování", "Spouštět s Windows", "Jazyk (Language)", "Ukončit",
+            "Kontrolovat aktualizace", "Aktualizovat na {0}", "Aktualizaci se nepodařilo stáhnout. Zkuste to později."),
         Language.Polish => new(
             "Pokaż", "Liczba", "Wykres", "Liczba i wykres", "Przesuń w lewo", "Przesuń w prawo",
             "Dodaj temperaturę", "Zmień nazwę…", "Usuń", "Czerwona od", "Płyta główna", "Nazwa", "Anuluj",
@@ -87,7 +90,8 @@ public sealed record MenuTexts(
             "Wygląd", "Tekst nad wykresem", "Duże procenty", "Tekst na wykresie", "Nazwa pionowo", "Tylko liczby",
             "Typ wykresu", "Obszar z linią", "Obszar", "Linia", "Słupki", "Klocki",
             "Kolory", "Zorza polarna", "Oryginalne", "Neon", "Zachód słońca", "Lód",
-            "Odświeżanie", "Uruchamiaj z Windows", "Język (Language)", "Zakończ"),
+            "Odświeżanie", "Uruchamiaj z Windows", "Język (Language)", "Zakończ",
+            "Sprawdzaj aktualizacje", "Zaktualizuj do {0}", "Nie udało się pobrać aktualizacji. Spróbuj ponownie później."),
         Language.Hungarian => new(
             "Megjelenítés", "Szám", "Grafikon", "Szám és grafikon", "Mozgatás balra", "Mozgatás jobbra",
             "Hőmérséklet hozzáadása", "Átnevezés…", "Eltávolítás", "Piros ettől", "Alaplap", "Név", "Mégse",
@@ -95,7 +99,8 @@ public sealed record MenuTexts(
             "Megjelenés", "Szöveg a grafikon felett", "Nagy százalékok", "Szöveg a grafikonon", "Függőleges név", "Csak számok",
             "Grafikon típusa", "Terület vonallal", "Terület", "Vonal", "Oszlopok", "Kockák",
             "Színek", "Sarki fény", "Eredeti", "Neon", "Naplemente", "Jég",
-            "Frissítés", "Indítás a Windowszal", "Nyelv (Language)", "Kilépés"),
+            "Frissítés", "Indítás a Windowszal", "Nyelv (Language)", "Kilépés",
+            "Frissítések keresése", "Frissítés erre: {0}", "A frissítést nem sikerült letölteni. Próbálja meg később."),
         Language.German => new(
             "Anzeigen", "Zahl", "Diagramm", "Zahl und Diagramm", "Nach links", "Nach rechts",
             "Temperatur hinzufügen", "Umbenennen…", "Entfernen", "Rot ab", "Mainboard", "Name", "Abbrechen",
@@ -103,7 +108,8 @@ public sealed record MenuTexts(
             "Darstellung", "Text über dem Diagramm", "Große Prozentwerte", "Text im Diagramm", "Name senkrecht", "Nur Zahlen",
             "Diagrammtyp", "Fläche mit Linie", "Fläche", "Linie", "Säulen", "Blöcke",
             "Farben", "Polarlicht", "Original", "Neon", "Sonnenuntergang", "Eis",
-            "Aktualisierung", "Mit Windows starten", "Sprache (Language)", "Beenden"),
+            "Aktualisierung", "Mit Windows starten", "Sprache (Language)", "Beenden",
+            "Nach Updates suchen", "Auf {0} aktualisieren", "Das Update konnte nicht heruntergeladen werden. Bitte versuchen Sie es später erneut."),
         Language.Ukrainian => new(
             "Показувати", "Число", "Графік", "Число й графік", "Перемістити ліворуч", "Перемістити праворуч",
             "Додати температуру", "Перейменувати…", "Вилучити", "Червона від", "Материнська плата", "Назва", "Скасувати",
@@ -111,7 +117,8 @@ public sealed record MenuTexts(
             "Вигляд", "Текст над графіком", "Великі відсотки", "Текст на графіку", "Назва вертикально", "Лише числа",
             "Тип графіка", "Область із лінією", "Область", "Лінія", "Стовпці", "Блоки",
             "Кольори", "Полярне сяйво", "Початкові", "Неон", "Захід сонця", "Лід",
-            "Оновлення", "Запускати з Windows", "Мова (Language)", "Вийти"),
+            "Оновлення", "Запускати з Windows", "Мова (Language)", "Вийти",
+            "Перевіряти оновлення", "Оновити до {0}", "Не вдалося завантажити оновлення. Спробуйте пізніше."),
         Language.Spanish => new(
             "Mostrar", "Número", "Gráfico", "Número y gráfico", "Mover a la izquierda", "Mover a la derecha",
             "Añadir temperatura", "Cambiar nombre…", "Quitar", "Rojo desde", "Placa base", "Nombre", "Cancelar",
@@ -119,7 +126,8 @@ public sealed record MenuTexts(
             "Aspecto", "Texto encima del gráfico", "Porcentajes grandes", "Texto dentro del gráfico", "Nombre vertical", "Solo números",
             "Tipo de gráfico", "Área con línea", "Área", "Línea", "Barras", "Bloques",
             "Colores", "Aurora boreal", "Original", "Neón", "Atardecer", "Hielo",
-            "Actualización", "Iniciar con Windows", "Idioma (Language)", "Salir"),
+            "Actualización", "Iniciar con Windows", "Idioma (Language)", "Salir",
+            "Buscar actualizaciones", "Actualizar a {0}", "No se pudo descargar la actualización. Inténtelo más tarde."),
         Language.French => new(
             "Afficher", "Nombre", "Graphique", "Nombre et graphique", "Déplacer à gauche", "Déplacer à droite",
             "Ajouter une température", "Renommer…", "Supprimer", "Rouge à partir de", "Carte mère", "Nom", "Annuler",
@@ -127,7 +135,8 @@ public sealed record MenuTexts(
             "Apparence", "Texte au-dessus du graphique", "Grands pourcentages", "Texte dans le graphique", "Nom vertical", "Nombres seuls",
             "Type de graphique", "Aire avec ligne", "Aire", "Ligne", "Barres", "Blocs",
             "Couleurs", "Aurore boréale", "Origine", "Néon", "Coucher de soleil", "Glace",
-            "Actualisation", "Démarrer avec Windows", "Langue (Language)", "Quitter"),
+            "Actualisation", "Démarrer avec Windows", "Langue (Language)", "Quitter",
+            "Rechercher les mises à jour", "Mettre à jour vers {0}", "Impossible de télécharger la mise à jour. Réessayez plus tard."),
         Language.Italian => new(
             "Mostra", "Numero", "Grafico", "Numero e grafico", "Sposta a sinistra", "Sposta a destra",
             "Aggiungi temperatura", "Rinomina…", "Rimuovi", "Rosso da", "Scheda madre", "Nome", "Annulla",
@@ -135,7 +144,8 @@ public sealed record MenuTexts(
             "Aspetto", "Testo sopra il grafico", "Percentuali grandi", "Testo nel grafico", "Nome verticale", "Solo numeri",
             "Tipo di grafico", "Area con linea", "Area", "Linea", "Barre", "Blocchi",
             "Colori", "Aurora boreale", "Originali", "Neon", "Tramonto", "Ghiaccio",
-            "Aggiornamento", "Avvia con Windows", "Lingua (Language)", "Esci"),
+            "Aggiornamento", "Avvia con Windows", "Lingua (Language)", "Esci",
+            "Cerca aggiornamenti", "Aggiorna a {0}", "Impossibile scaricare l'aggiornamento. Riprova più tardi."),
         Language.Portuguese => new(
             "Mostrar", "Número", "Gráfico", "Número e gráfico", "Mover para a esquerda", "Mover para a direita",
             "Adicionar temperatura", "Renomear…", "Remover", "Vermelho a partir de", "Placa-mãe", "Nome", "Cancelar",
@@ -143,7 +153,8 @@ public sealed record MenuTexts(
             "Aparência", "Texto acima do gráfico", "Porcentagens grandes", "Texto no gráfico", "Nome na vertical", "Somente números",
             "Tipo de gráfico", "Área com linha", "Área", "Linha", "Barras", "Blocos",
             "Cores", "Aurora boreal", "Originais", "Neon", "Pôr do sol", "Gelo",
-            "Atualização", "Iniciar com o Windows", "Idioma (Language)", "Sair"),
+            "Atualização", "Iniciar com o Windows", "Idioma (Language)", "Sair",
+            "Verificar atualizações", "Atualizar para {0}", "Não foi possível baixar a atualização. Tente novamente mais tarde."),
         Language.Russian => new(
             "Показывать", "Число", "График", "Число и график", "Переместить влево", "Переместить вправо",
             "Добавить температуру", "Переименовать…", "Убрать", "Красная от", "Материнская плата", "Название", "Отмена",
@@ -151,7 +162,8 @@ public sealed record MenuTexts(
             "Вид", "Текст над графиком", "Крупные проценты", "Текст на графике", "Название вертикально", "Только числа",
             "Тип графика", "Область с линией", "Область", "Линия", "Столбцы", "Блоки",
             "Цвета", "Полярное сияние", "Исходные", "Неон", "Закат", "Лёд",
-            "Обновление", "Запускать с Windows", "Язык (Language)", "Выход"),
+            "Обновление", "Запускать с Windows", "Язык (Language)", "Выход",
+            "Проверять обновления", "Обновить до {0}", "Не удалось скачать обновление. Попробуйте позже."),
         Language.Chinese => new(
             "显示", "数字", "图表", "数字和图表", "向左移动", "向右移动",
             "添加温度", "重命名…", "移除", "变红温度", "主板", "名称", "取消",
@@ -159,7 +171,8 @@ public sealed record MenuTexts(
             "外观", "文字在图表上方", "大号百分比", "文字叠加在图表上", "竖排名称", "仅数字",
             "图表类型", "带线面积图", "面积图", "折线图", "柱状图", "方块",
             "颜色", "极光", "原始", "霓虹", "日落", "冰",
-            "刷新间隔", "随 Windows 启动", "语言 (Language)", "退出"),
+            "刷新间隔", "随 Windows 启动", "语言 (Language)", "退出",
+            "检查更新", "更新到 {0}", "无法下载更新。请稍后重试。"),
         Language.Japanese => new(
             "表示", "数値", "グラフ", "数値とグラフ", "左へ移動", "右へ移動",
             "温度を追加", "名前を変更…", "削除", "赤になる温度", "マザーボード", "名前", "キャンセル",
@@ -167,7 +180,8 @@ public sealed record MenuTexts(
             "外観", "グラフの上側に文字", "大きなパーセント", "グラフに文字を重ねる", "名前を縦向き", "数値のみ",
             "グラフの種類", "線付きエリア", "エリア", "折れ線", "棒", "ブロック",
             "配色", "オーロラ", "オリジナル", "ネオン", "夕焼け", "氷",
-            "更新間隔", "Windows と同時に起動", "言語 (Language)", "終了"),
+            "更新間隔", "Windows と同時に起動", "言語 (Language)", "終了",
+            "更新を確認する", "{0} に更新", "更新をダウンロードできませんでした。後でもう一度お試しください。"),
         _ => new(
             "Show", "Number", "Graph", "Number and graph", "Move left", "Move right",
             "Add temperature", "Rename…", "Remove", "Red from", "Motherboard", "Name", "Cancel",
@@ -175,6 +189,7 @@ public sealed record MenuTexts(
             "Look", "Text above the graph", "Large percentages", "Text over the graph", "Vertical name", "Numbers only",
             "Graph type", "Area with line", "Area", "Line", "Bars", "Blocks",
             "Colors", "Aurora", "Original", "Neon", "Sunset", "Ice",
-            "Refresh interval", "Start with Windows", "Language", "Exit"),
+            "Refresh interval", "Start with Windows", "Language", "Exit",
+            "Check for updates", "Update to {0}", "The update could not be downloaded. Please try again later."),
     };
 }
