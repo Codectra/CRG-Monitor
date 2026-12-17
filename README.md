@@ -72,11 +72,11 @@ Not supported: liquid coolers that report their temperature only over USB, the m
 |---|---|---|---|---|---|---|---|
 | Desktop, ASRock X870 Steel Legend WiFi | 11 Pro 26H2 | AMD Ryzen 7 9800X3D | AMD Radeon RX 9070 XT | DDR5 | Nuvoton NCT6686 | Samsung 990 PRO | everything works |
 | Notebook | 11 | Intel Core i9-14900HX | NVIDIA GeForce RTX 5070 Laptop and Intel UHD Graphics | 32 GB | not checked | NVMe | CPU, GPU, RAM and the drive work |
-| Notebook, MSI GE72 2QF | 10 Pro 22H2 | Intel Core i7-5700HQ | not noted | not noted | not noted | not noted | tried, the values are not noted yet |
+| Notebook, MSI GE72 2QF Apache Pro | 10 Pro 22H2 | Intel Core i7-5700HQ | NVIDIA GeForce GTX 970M | DDR3L | – | – | tried, no problems reported |
 | GitHub Actions, virtual | Server 2025 | – | – | – | – | – | installing, running and removing works, there are no sensors |
 | GitHub Actions, virtual | Server 2022, the same taskbar as Windows 10 | – | – | – | – | – | installing, running and removing works, there are no sensors |
 
-**Not tried on a real computer yet:** Intel processors of other generations than the 5th and the 14th, AMD processors before Ryzen, computers with only Intel graphics, DDR4 and DDR3, and all other motherboard chips. Reading these processors, memory modules and chips follows what the Linux drivers and LibreHardwareMonitor know about them, and is tested only with pretend hardware.
+**Not tried on a real computer yet:** Intel processors of other generations than the 5th and the 14th, AMD processors before Ryzen, computers with only Intel graphics, the temperature of DDR4 and DDR3 memory, and all other motherboard chips. Reading these processors, memory modules and chips follows what the Linux drivers and LibreHardwareMonitor know about them, and is tested only with pretend hardware.
 
 If you have such a computer, please [tell us](../../issues) how it went, also when everything works. This prints what the service can read, run it in PowerShell as administrator:
 
