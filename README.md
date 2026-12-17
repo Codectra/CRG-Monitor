@@ -68,15 +68,15 @@ Not supported: liquid coolers that report their temperature only over USB, the m
 
 ## Tested on
 
-| Computer | Windows | Processor | Graphics card | Memory | Motherboard chip | Drive | Result |
-|---|---|---|---|---|---|---|---|
-| Desktop, ASRock X870 Steel Legend WiFi | 11 Pro 26H2 | AMD Ryzen 7 9800X3D | AMD Radeon RX 9070 XT | DDR5 | Nuvoton NCT6686 | Samsung 990 PRO | everything works |
-| Notebook | 11 | Intel Core i9-14900HX | NVIDIA GeForce RTX 5070 Laptop and Intel UHD Graphics | 32 GB | not checked | NVMe | CPU, GPU, RAM and the drive work |
-| Notebook, MSI GE72 2QF | 10 Pro 22H2 | Intel Core i7-5700HQ | not noted | not noted | not noted | not noted | tried, the values are not noted yet |
-| GitHub Actions, virtual | Server 2025 | – | – | – | – | – | installing, running and removing works, there are no sensors |
-| GitHub Actions, virtual | Server 2022, the same taskbar as Windows 10 | – | – | – | – | – | installing, running and removing works, there are no sensors |
+| Computer | What is inside | Result |
+|---|---|---|
+| **Desktop**<br>Windows 11 Pro 26H2 | AMD Ryzen 7 9800X3D<br>AMD Radeon RX 9070 XT<br>DDR5 memory, Samsung 990 PRO drive<br>ASRock X870 Steel Legend WiFi<br>Nuvoton NCT6686 sensor chip | Everything works |
+| **Notebook**<br>Windows 11 | Intel Core i9-14900HX<br>NVIDIA GeForce RTX 5070 Laptop<br>Intel UHD Graphics<br>32 GB memory, NVMe drive | Everything works |
+| **Notebook MSI GE72 2QF Apache Pro**<br>Windows 10 Pro 22H2 | Intel Core i7-5700HQ<br>NVIDIA GeForce GTX 970M<br>DDR3L memory | Everything works |
 
-**Not tried on a real computer yet:** Intel processors of other generations than the 5th and the 14th, AMD processors before Ryzen, computers with only Intel graphics, DDR4 and DDR3, and all other motherboard chips. Reading these processors, memory modules and chips follows what the Linux drivers and LibreHardwareMonitor know about them, and is tested only with pretend hardware.
+Every change is also installed, run and removed on clean virtual computers with Windows Server 2025 and Windows Server 2022, the second one with the taskbar of Windows 10. They have no sensors.
+
+**Not tried on a real computer yet:** Intel processors of other generations than the 5th and the 14th, AMD processors before Ryzen, computers with only Intel graphics, the temperature of DDR4 and DDR3 memory, and all other motherboard chips. Reading these processors, memory modules and chips follows what the Linux drivers and LibreHardwareMonitor know about them, and is tested only with pretend hardware.
 
 If you have such a computer, please [tell us](../../issues) how it went, also when everything works. This prints what the service can read, run it in PowerShell as administrator:
 
