@@ -15,16 +15,19 @@ public partial class StripMenuTests
 
     private static readonly SensorReading[] Sensors = [new("temp:cpu", 50), new("disk:R&D disk", 40), new("board:1", 30.5, "Thermistor 0")];
 
-    private static T WithMenu<T>(AppSettings settings, SensorReading[] sensors, Func<nint, MenuMarks, T> use, bool autostart = false)
+    private static T WithMenu<T>(AppSettings settings, SensorReading[] sensors, Func<nint, MenuMarks, T> use, bool autostart = false, Version? newVersion = null, bool canUpdate = true)
     {
         using var marks = new MenuMarks(1.5);
-        nint menu = StripMenu.Create(settings, sensors, marks, autostart);
+        nint menu = StripMenu.Create(settings, sensors, marks, autostart, newVersion, canUpdate);
         try { return use(menu, marks); }
         finally { Native.DestroyMenu(menu); }
     }
 
     private static List<Item> Read(AppSettings settings, SensorReading[]? sensors = null, bool autostart = false) =>
         WithMenu(settings, sensors ?? Sensors, (menu, _) => ReadItems(menu), autostart);
+
+    private static List<Item> ReadWithUpdate(Language language = Language.English, bool canUpdate = true) =>
+        WithMenu(new() { Language = language }, Sensors, (menu, _) => ReadItems(menu), newVersion: new(1, 10, 0), canUpdate: canUpdate);
 
     private static List<Item> ReadItems(nint menu)
     {
@@ -73,7 +76,7 @@ public partial class StripMenuTests
         {
             var settings = WithDisk();
             Assert.True(MenuCommand.Apply(settings, item.Command, Sensors, (_, name) => name + "!", out _), item.Text);
-            bool isChoice = item.Command < MenuCommand.Add && item.Command != MenuCommand.Temperatures;
+            bool isChoice = item.Command is >= MenuCommand.Refresh and < MenuCommand.Add;
             if (isChoice) Assert.True(Read(settings).SelectMany(row => row.Leaves).Single(row => row.Command == item.Command).IsChecked, item.Text);
         }
     }
@@ -134,6 +137,41 @@ public partial class StripMenuTests
         Assert.Equal(autostart, Read(new(), autostart: autostart).Single(row => row.Command == MenuCommand.Autostart).IsChecked);
 
     [Fact]
+    public void The_running_version_is_always_there_and_does_nothing()
+    {
+        var row = Read(new()).Single(row => row.Command == MenuCommand.Version);
+        Assert.Equal("CRG Monitor " + Update.CurrentVersionText, row.Text);
+        Assert.False(row.Enabled);
+        Assert.DoesNotContain(Read(new()), row => row.Command == MenuCommand.Update);
+    }
+
+    [Theory]
+    [MemberData(nameof(Languages))]
+    public void A_new_version_is_offered_in_bold_right_above_the_exit(Language language)
+    {
+        var rows = ReadWithUpdate(language);
+        Assert.Equal([MenuCommand.CheckForUpdates, MenuCommand.Version, MenuCommand.Update, MenuCommand.Exit], rows.TakeLast(4).Select(row => row.Command));
+        Assert.Contains("1.10.0", rows[^2].Text);
+        Assert.DoesNotContain("{", rows[^2].Text);
+        Assert.True(rows[^2].Enabled);
+        Assert.Equal(MenuCommand.Update, WithMenu(new(), Sensors, (menu, _) => GetMenuDefaultItem(menu, 0, 0), newVersion: new(1, 10, 0)));
+        Assert.Equal(-1, WithMenu(new(), Sensors, (menu, _) => GetMenuDefaultItem(menu, 0, 0)));
+    }
+
+    [Fact]
+    public void A_running_update_cannot_be_started_again() => Assert.False(ReadWithUpdate(canUpdate: false)[^2].Enabled);
+
+    [Fact]
+    public void Looking_for_updates_is_on_and_can_be_turned_off()
+    {
+        var settings = new AppSettings();
+        bool IsChecked() => Read(settings).Single(row => row.Command == MenuCommand.CheckForUpdates).IsChecked;
+        Assert.True(IsChecked());
+        Assert.True(MenuCommand.Apply(settings, MenuCommand.CheckForUpdates, Sensors, (_, _) => null, out _));
+        Assert.False(IsChecked());
+    }
+
+    [Fact]
     public void After_dragging_the_rewritten_rows_match_a_new_menu()
     {
         var settings = WithDisk();
@@ -166,6 +204,8 @@ public partial class StripMenuTests
 
     [LibraryImport("user32")]
     private static partial int GetMenuItemCount(nint menu);
+    [LibraryImport("user32")]
+    private static partial int GetMenuDefaultItem(nint menu, uint byPosition, uint flags);
     [LibraryImport("user32")]
     private static partial nint GetSubMenu(nint menu, int position);
     [LibraryImport("user32")]

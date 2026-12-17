@@ -65,6 +65,24 @@ public unsafe class StripRendererTests
         });
     }
 
+    /// <summary>The dot must not move anything or cover a number.</summary>
+    [Theory]
+    [MemberData(nameof(EveryLook))]
+    public void A_new_version_adds_a_dot_into_the_empty_corner(StripStyle style, int height, uint dpi, bool light)
+    {
+        using var renderer = new StripRenderer();
+        var size = Draw(renderer, Settings(style), Values, height, dpi, light);
+        var usual = Pixels(renderer, size);
+        Assert.Equal(size, renderer.Draw(Settings(style), Values, Wave, height, 7680, dpi, light, news: true));
+        var marked = Pixels(renderer, size);
+        var changed = Enumerable.Range(0, usual.Length).Where(i => usual[i] != marked[i]).ToArray();
+        Assert.InRange(changed.Length, 4, height * height / 10);
+        Assert.All(changed, i => Assert.Equal(0x01000000u, usual[i])); // it was empty
+        Assert.All(changed, i => Assert.True(i % size.Width > size.Width * 3 / 4 && i / size.Width < height / 2));
+        Assert.Contains(changed, i => marked[i] == (0xFF000000 | StripColors.News(light)));
+        Assert.All(marked, pixel => Assert.True((pixel >> 16 & 0xFF) <= pixel >> 24 && (pixel >> 8 & 0xFF) <= pixel >> 24 && (pixel & 0xFF) <= pixel >> 24));
+    }
+
     [Theory]
     [InlineData(GraphStyle.Area)]
     [InlineData(GraphStyle.Line)]

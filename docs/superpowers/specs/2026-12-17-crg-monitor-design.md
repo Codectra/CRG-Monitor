@@ -103,6 +103,19 @@ Doplnené na žiadosť používateľa (17. 12. 2026): vlastné teploty. Pôvodne
 - Zatiaľ nepodporované: vodníky, ktoré posielajú teplotu cez USB, a dosky s iným čipom.
 - Nastavenia majú jeden riadok `item=` na položku v poradí, v akom sú na pásiku.
 
+Doplnené na žiadosť používateľa (17. 12. 2026): aktualizácie na jeden klik.
+
+- **Čo používateľ uvidí:** keď vyjde nová verzia, na pásiku vpravo hore svieti malý bod a v menu je hrubým písmom **Aktualizovať na 1.1.0**. Po kliknutí sa nová verzia stiahne, Windows si vypýta práva správcu a pásik sa po inštalácii sám vráti. Nič nevyskakuje. Menu vždy ukazuje aj verziu, ktorá práve beží.
+- **Vypínač:** voľba **Kontrolovať aktualizácie** v menu, predvolene zapnutá. Vypnutá znamená, že sa aplikácia na internet vôbec nepripojí.
+- **Kedy sa kontroluje:** minútu po spustení a potom raz za 24 hodín, po neúspechu znova o hodinu. GitHubu sa nič o počítači neposiela.
+- **Samostatný proces:** sieť nepoužíva pásik, ale ten istý program spustený s `--find-update` alebo `--update`, ktorý sa po práci skončí. Pásik preto nezaberie viac pamäte a chyba siete ho nezhodí. Výsledok je v súbore `update.txt` v priečinku s nastaveniami.
+- **Podpis:** ku každému vydaniu patrí okrem inštalátora aj súbor `update.txt` s číslom verzie, súčtom SHA-256 inštalátora a podpisom ECDSA P-256. Verejný kľúč je v programe, súkromný má len autor na svojom počítači, chránený heslom. Ukradnutý účet na GitHube preto nestačí na podvrhnutie aktualizácie. Bez súkromného kľúča sa ďalšia aktualizácia vydať nedá, treba ho zálohovať.
+- **Staršia verzia sa nikdy neponúkne.** Adresu inštalátora si program zloží z čísla verzie, zo súboru ju nečíta.
+- **Inštalácia:** ten istý inštalátor, vidno z neho len ukazovateľ priebehu a chyby. Nastavenia, jazyk aj samospustenie ostanú. Ovládač PawnIO sa pri aktualizácii nikdy nedoinštaluje. Ak sa inštalácia zruší alebo zlyhá, znova sa spustí predchádzajúca verzia.
+- **Čas v spánku sa počíta.** `Environment.TickCount64` ho v .NET 11 vynecháva, preto sa pri aktualizáciách používa `GetTickCount64` z Windows.
+
+Zvážené prístupy: potichu cez službu (služba má najvyššie práva a na internet sa nepripája, tak to má ostať) a `winget upgrade` (nie je to automatické). Používateľ vybral jeden klik.
+
 ### Zdroje hodnôt
 
 | Hodnota | Zdroj | Admin práva |

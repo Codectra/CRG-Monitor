@@ -1,38 +1,5 @@
 # Installs, reinstalls and removes the real program, including the PawnIO driver. Made for the clean computers of GitHub Actions.
-$ErrorActionPreference = 'Stop'
-# A runner of your own is somebody's computer too, only the ones hosted by GitHub are thrown away after every run.
-if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'This changes the programs and drivers of the computer, so it runs only on computers hosted by GitHub.' }
-Set-Location "$PSScriptRoot\.."
-$setup = "$PWD\artifacts\CrgMonitorSetup.exe"
-$folder = "$env:ProgramFiles\CRG Monitor"
-$data = "$env:LOCALAPPDATA\CrgMonitor"
-$pawnIo = "$env:ProgramFiles\PawnIO\PawnIOLib.dll"
-$run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
-
-function Confirm-That([string] $What, [scriptblock] $Condition) {
-    $end = (Get-Date).AddSeconds(20)
-    while (-not (& $Condition)) {
-        if ((Get-Date) -gt $end) { Write-Host "FAILED: $What"; $script:failed = $true; return }
-        Start-Sleep -Milliseconds 200
-    }
-    Write-Host "ok: $What"
-}
-
-function Start-Setup([string] $Program, [string[]] $Arguments) {
-    $process = Start-Process $Program -ArgumentList ($Arguments + '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') -PassThru
-    if (-not $process.WaitForExit(180000)) { $process.Kill($true); throw "$Program did not finish." }
-    Write-Host "$(Split-Path $Program -Leaf) ended with code $($process.ExitCode)."
-    if ($process.ExitCode -ne 0) { $script:failed = $true }
-}
-
-# The service writes the time into its shared memory once a second.
-function Test-Publishing {
-    try { $memory = [IO.MemoryMappedFiles.MemoryMappedFile]::OpenExisting('Global\CrgMonitorCpuTemp', 'Read') } catch { return $false }
-    $view = $memory.CreateViewAccessor(0, 0, 'Read')
-    $age = [Environment]::TickCount64 - $view.ReadInt64(16)
-    $view.Dispose(); $memory.Dispose()
-    return $age -ge 0 -and $age -lt 5000
-}
+. "$PSScriptRoot\test-tools.ps1"
 
 function Confirm-Works {
     Confirm-That 'the service is running' { (Get-Service CrgMonitorTemp -ErrorAction SilentlyContinue).Status -eq 'Running' }
@@ -55,6 +22,19 @@ Start-Setup $setup '/LANG=en', '/LOG=artifacts\reinstall.log'
 Confirm-Works
 Confirm-That 'the strip was started again' { (Get-Process CrgMonitor).Id -ne $before }
 Confirm-That 'the settings were kept' { (Get-Content "$data\settings.ini") -contains 'style=columns' }
+
+Write-Host '== Installation that fails'
+$before = (Get-Process CrgMonitor).Id
+$locked = [IO.File]::Open("$folder\PawnIO-modules.txt", 'Open', 'Read', 'None')
+$process = Start-Process $setup '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/LOG=artifacts\failed.log' -PassThru
+if (-not $process.WaitForExit(180000)) { $process.Kill($true); throw 'The setup did not finish.' }
+$locked.Dispose()
+Confirm-That 'the setup reported a failure' { $process.ExitCode -ne 0 }
+Confirm-That 'the strip was started again' { $now = @(Get-Process CrgMonitor -ErrorAction SilentlyContinue); $now.Count -eq 1 -and $now[0].Id -ne $before }
+Confirm-Works
+
+Write-Host '== Question for a new version'
+Confirm-That 'the program can ask GitHub' { (Start-Process "$folder\CrgMonitor.exe" '--find-update' -PassThru -Wait).ExitCode -eq 0 }
 
 Write-Host '== Half a minute of work'
 Start-Sleep 30

@@ -31,6 +31,14 @@ internal static class TestSetup
     }
 }
 
+internal static class Repository
+{
+    /// <summary>Tests that compare the program with other files of the project find them here.</summary>
+    public static readonly string Folder = Find(AppContext.BaseDirectory);
+
+    private static string Find(string folder) => File.Exists(Path.Combine(folder, "build.ps1")) ? folder : Find(Path.GetDirectoryName(folder.TrimEnd('\\'))!);
+}
+
 /// <summary>A test that shows something on the screen, so it runs only on the build server.</summary>
 internal sealed class ServerFactAttribute : FactAttribute
 {

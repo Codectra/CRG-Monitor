@@ -25,7 +25,8 @@ public class MenuTextsTests
         AllDifferent(Enum.GetValues<GraphStyle>().Select(t.Name));
         AllDifferent(Enum.GetValues<ColorTheme>().Select(t.Name));
         AllDifferent([t.Show, t.Number, t.Graph, t.NumberAndGraph, t.MoveLeft, t.MoveRight, t.Rename, t.Remove, t.RedFrom]);
-        AllDifferent([t.Temperatures, t.AddTemperature, t.Look, t.GraphType, t.Colors, t.Refresh, t.Autostart, t.LanguageMenu, t.Exit]);
+        AllDifferent([t.Temperatures, t.AddTemperature, t.Look, t.GraphType, t.Colors, t.Refresh, t.Autostart, t.LanguageMenu, t.CheckForUpdates, t.UpdateTo, t.Exit]);
+        Assert.Contains("{0}", t.UpdateTo);
     }
 
     [Theory]
@@ -51,6 +52,9 @@ public class MenuTextsTests
             Assert.NotEqual(english.Exit, texts.Exit);
             Assert.NotEqual(english.Temperatures, texts.Temperatures);
             Assert.NotEqual(english.Autostart, texts.Autostart);
+            Assert.NotEqual(english.CheckForUpdates, texts.CheckForUpdates);
+            Assert.NotEqual(english.UpdateTo, texts.UpdateTo);
+            Assert.NotEqual(english.UpdateFailed, texts.UpdateFailed);
         }
     }
 

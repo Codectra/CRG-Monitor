@@ -17,6 +17,9 @@ public static class StripColors
 
     public static uint Dimmed(bool lightTheme) => lightTheme ? 0x5C5C5Cu : 0xB8B8B8u;
 
+    /// <summary>The dot of a new version. Red would look like a problem.</summary>
+    public static uint News(bool lightTheme) => lightTheme ? 0xB85C00u : 0xFFB23Eu;
+
     public const int AccentCount = 4;
 
     /// <summary>The built-in metrics have the first three accents, an added temperature has the one it was given.</summary>

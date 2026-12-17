@@ -102,7 +102,8 @@ internal sealed unsafe partial class RunningStrip : IDisposable
     private Exception? _failure;
     private readonly uint _threadId;
 
-    public RunningStrip(AppSettings settings)
+    /// <param name="updater">Without it the strip never looks for a new version.</param>
+    public RunningStrip(AppSettings settings, Updater? updater = null)
     {
         // Without the number of the thread Windows would also search the windows of other programs.
         uint threadId = 0;
@@ -111,7 +112,7 @@ internal sealed unsafe partial class RunningStrip : IDisposable
         {
             threadId = Native.GetCurrentThreadId();
             started.Set();
-            try { StripWindow.Run(settings, FakeTaskbar.ClassName); }
+            try { StripWindow.Run(settings, updater ?? new(_ => 0, () => null, Native.GetTickCount64()), FakeTaskbar.ClassName); }
             catch (Exception e) { _failure = e; }
         }) { IsBackground = true };
         _thread.Start();

@@ -10,6 +10,7 @@ function Invoke-Checked([string] $Program, [string[]] $Arguments) {
     if ($LASTEXITCODE -ne 0) { throw "$Program $Arguments failed with code $LASTEXITCODE." }
 }
 
+if ((Get-Content src\CrgMonitor.Core\UpdateKey.cs -Raw) -match 'Public = "";') { Write-Warning 'There is no key for updates yet. A copy built now can never be updated by itself, see installer\new-update-key.ps1.' }
 if (-not $SkipTests) { Invoke-Checked dotnet test, tests/CrgMonitor.Tests }
 Invoke-Checked dotnet publish, src/CrgMonitor, -c, Release, -o, artifacts/app
 Invoke-Checked dotnet publish, src/CrgMonitor.TempService, -c, Release, -o, artifacts/service

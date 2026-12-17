@@ -6,7 +6,7 @@ namespace CrgMonitor.Core;
 /// </summary>
 public static class MenuCommand
 {
-    public const int Temperatures = 1, Autostart = 2, Exit = 3;
+    public const int Temperatures = 1, Autostart = 2, Exit = 3, CheckForUpdates = 4, Update = 5, Version = 6;
     /// <summary>The first number of each group.</summary>
     public const int Refresh = 10, Style = 20, Theme = 30, Graph = 40, Language = 60, Add = 500;
     /// <summary>What can be done with an item of the strip, for use with <see cref="Entry"/>.</summary>
@@ -28,6 +28,9 @@ public static class MenuCommand
         {
             case Temperatures:
                 settings.ShowTemperatures = !settings.ShowTemperatures;
+                return true;
+            case CheckForUpdates:
+                settings.CheckForUpdates = !settings.CheckForUpdates;
                 return true;
             case >= FirstEntry:
                 var (index, action) = Math.DivRem(command - FirstEntry, PerEntry);

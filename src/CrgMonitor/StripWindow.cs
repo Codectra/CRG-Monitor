@@ -25,6 +25,7 @@ internal sealed unsafe class StripWindow
     private readonly uint _taskbarCreated = Native.RegisterWindowMessageW("TaskbarCreated");
     private readonly nint _controller;
     private readonly Sampler _sampler;
+    private readonly Updater _updater;
 
     private static readonly Snapshot Nothing = new(null, null, null, []);
 
@@ -35,10 +36,10 @@ internal sealed unsafe class StripWindow
     private (int Right, int Top, int Height, int TaskbarWidth, uint Dpi) _place;
     private bool _visible, _lightTheme, _asking;
 
-    private StripWindow(AppSettings settings, string taskbarClass)
+    private StripWindow(AppSettings settings, string taskbarClass, Updater updater)
     {
         s_current = this;
-        (_settings, _taskbarClass) = (settings, taskbarClass);
+        (_settings, _taskbarClass, _updater) = (settings, taskbarClass, updater);
         _lightTheme = ReadLightTheme();
         nint instance = Native.GetModuleHandleW(0);
         RegisterClass(ControllerClass, instance, &ControllerProc);
@@ -57,9 +58,9 @@ internal sealed unsafe class StripWindow
 
     /// <summary>Shows the strip until the controller window is closed.</summary>
     /// <param name="taskbarClass">Tests use a window of their own instead of the real taskbar.</param>
-    public static void Run(AppSettings settings, string taskbarClass = "Shell_TrayWnd")
+    public static void Run(AppSettings settings, Updater updater, string taskbarClass = "Shell_TrayWnd")
     {
-        var window = new StripWindow(settings, taskbarClass);
+        var window = new StripWindow(settings, taskbarClass, updater);
         while (Native.GetMessageW(out var message, 0, 0, 0) > 0) Native.DispatchMessageW(message);
         window._sampler.Dispose();
         window._renderer.Dispose();
@@ -106,6 +107,7 @@ internal sealed unsafe class StripWindow
             case Native.WM_TIMER:
                 UpdatePlacement();
                 HideOldValues();
+                LookForUpdates();
                 return true;
             case SampleReady:
                 if (Interlocked.Exchange(ref _pending, null) is { } snapshot) Show(snapshot);
@@ -138,6 +140,11 @@ internal sealed unsafe class StripWindow
         if (_snapshot == Nothing || !IsTooOld(Environment.TickCount64 - _shownAt, _settings.RefreshSeconds)) return;
         _snapshot = Nothing;
         Redraw();
+    }
+
+    private void LookForUpdates()
+    {
+        if (_updater.Tick(Native.GetTickCount64(), _settings.CheckForUpdates)) Redraw();
     }
 
     internal static bool IsTooOld(long ageMs, int refreshSeconds) => ageMs > refreshSeconds * 1000 + 5000;
@@ -203,7 +210,7 @@ internal sealed unsafe class StripWindow
     private void Redraw()
     {
         if (_strip == 0 || !_visible) return;
-        var size = _renderer.Draw(_settings, _snapshot, HistoryOf, _place.Height, _place.TaskbarWidth, _place.Dpi, _lightTheme);
+        var size = _renderer.Draw(_settings, _snapshot, HistoryOf, _place.Height, _place.TaskbarWidth, _place.Dpi, _lightTheme, news: _updater.Available is not null);
         var position = new Point(_place.Right - size.Width, _place.Top);
         Native.UpdateLayeredWindow(_strip, 0, position, size, _renderer.Dc, default, 0, new BlendFunction(0, 0, 255, 1), Native.ULW_ALPHA);
         Native.ShowWindow(_strip, Native.SW_SHOWNOACTIVATE);
@@ -246,7 +253,7 @@ internal sealed unsafe class StripWindow
         if (_asking) return;
         var sensors = _snapshot.Sensors;
         using var marks = new MenuMarks(_place.Dpi / 96.0);
-        nint menu = StripMenu.Create(_settings, sensors, marks, Autostart.Enabled);
+        nint menu = StripMenu.Create(_settings, sensors, marks, Autostart.Enabled, _updater.Available, canUpdate: !_updater.IsBusy);
         int command;
         bool dragged = false;
         try
@@ -289,11 +296,15 @@ internal sealed unsafe class StripWindow
             case MenuCommand.Autostart:
                 Autostart.Enabled = !Autostart.Enabled;
                 return;
+            case MenuCommand.Update:
+                _updater.Install(Native.GetTickCount64());
+                return;
         }
         if (!MenuCommand.Apply(_settings, command, sensors, AskName, out string? outdated)) return;
         if (outdated is not null) _histories.Remove(outdated);
         _sampler.IntervalMs = _settings.RefreshSeconds * 1000;
         SettingsStore.Save(_settings);
+        LookForUpdates();
         Redraw();
     }
 

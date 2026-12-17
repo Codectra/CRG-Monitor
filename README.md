@@ -13,7 +13,8 @@ A small, light monitor for the Windows 11 taskbar. It shows the load and tempera
 - **Any temperature you like.** Add motherboard sensors, NVMe drives or single memory modules, give them your own names and choose the temperature at which they turn red.
 - **Your look.** Five layouts, five graph types and five color sets, for dark and light taskbars.
 - **14 languages.** English by default, the others are in the menu.
-- **No telemetry.** The app never connects to the internet. Only the installer does, and only to download the PawnIO driver if you let it.
+- **Updates with one click.** The strip tells you about a new version. Nothing pops up and nothing is installed by itself.
+- **No telemetry.** The app connects to the internet only to ask GitHub for the newest version and to download it when you click. It sends nothing about you or your computer, and you can turn it off.
 
 ## Installation
 
@@ -22,6 +23,14 @@ A small, light monitor for the Windows 11 taskbar. It shows the load and tempera
 3. The strip appears on the taskbar and starts with Windows from now on. You can turn that off in the menu.
 
 The installer is not digitally signed, so Windows SmartScreen may show a warning before it starts.
+
+### Updates
+
+A minute after it starts and then once a day, the app asks GitHub whether there is a newer version. If there is one, a small orange dot appears in the corner of the strip and the menu offers **Update to** with its number. One click downloads it and starts the installer, Windows asks for administrator rights, and the strip comes back by itself. Your settings stay. If somebody else is signed in to the same computer, their strip comes back when they sign in again.
+
+Every update is signed by the author, and the app refuses one without the right signature. Turn off **Check for updates** in the menu and the app never connects to the internet.
+
+### Uninstalling
 
 You can uninstall CRG Monitor in Windows Settings. The PawnIO driver stays, because other programs may be using it.
 
@@ -75,6 +84,7 @@ If you have such a computer, please [tell us](../../issues) how it went, also wh
 ## How it works
 
 - `CrgMonitor.exe` draws the strip and runs without administrator rights.
+- For a check or an update it starts itself once more for a moment, so the strip stays small and a problem with the network cannot stop it.
 - `CrgMonitorTemp.exe` is a small Windows service that reads the temperatures which need the driver. It publishes them in shared memory that the app can only read, and it accepts no commands.
 - The service only reads sensors. The motherboard chip also controls fans and pumps, so tests make sure that the service writes to it only to choose what to read. The one exception is a setting by which some Nuvoton chips hide their sensors, the service turns it off.
 
@@ -82,7 +92,7 @@ Some anti-cheat systems are known to object to low-level drivers such as PawnIO.
 
 ## Building
 
-You need Windows 11, the [.NET 11 SDK](https://dotnet.microsoft.com/download), the *Desktop development with C++* workload of Visual Studio or its Build Tools (for Native AOT), and [Inno Setup 6](https://jrsoftware.org/isinfo.php) for the installer.
+You need Windows 11, the [.NET 11 SDK](https://dotnet.microsoft.com/download), the *Desktop development with C++* workload of Visual Studio or its Build Tools (for Native AOT), and [Inno Setup 6](https://jrsoftware.org/isinfo.php) for the installer. Signing updates also needs PowerShell 7.
 
 ```powershell
 .\build.ps1
@@ -90,13 +100,25 @@ You need Windows 11, the [.NET 11 SDK](https://dotnet.microsoft.com/download), t
 
 This runs the tests and creates `artifacts\CrgMonitorSetup.exe`. Without Inno Setup it builds only the two programs.
 
+<details>
+<summary>Releasing a new version (for the author)</summary>
+
+1. Before the very first release, run `installer\new-update-key.ps1` in PowerShell 7. It creates the private key for signing updates and writes its public half into `UpdateKey.cs`. Back up the file with the key and its password. Without them no installed copy can ever be updated again.
+2. Change the version in `Directory.Build.props` and merge it.
+3. Run `.\build.ps1` and then `installer\sign-update.ps1`, which asks for the password and creates `artifacts\update.txt`.
+4. Create a release with the tag `v` and the version, for example `v1.1.0`, and add `CrgMonitorSetup.exe` and `update.txt` to it.
+
+A version that you build yourself offers the official updates too. If you do not want that, empty the key in `UpdateKey.cs`.
+
+</details>
+
 | Folder | Content |
 |---|---|
 | `src/CrgMonitor` | the app: strip, menu, GPU and drive sensors |
 | `src/CrgMonitor.TempService` | the temperature service |
 | `src/CrgMonitor.Core` | layout, colors, settings and sensor decoding without Windows calls |
 | `tests` | tests of all three parts. They use a pretend driver and a pretend taskbar, so they change nothing on your computer |
-| `installer` | the installer script and its check, which runs only on the clean computers of GitHub Actions |
+| `installer` | the installer script, its check, which runs only on the clean computers of GitHub Actions, and the scripts that sign updates |
 | `docs/superpowers` | design notes, in Slovak |
 
 The translations were not checked by native speakers. Corrections are welcome, the menu texts are in [MenuTexts.cs](src/CrgMonitor.Core/MenuTexts.cs) and the installer messages in [CrgMonitor.iss](installer/CrgMonitor.iss).

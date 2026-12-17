@@ -115,6 +115,23 @@ internal struct D3dPerfData
 [StructLayout(LayoutKind.Sequential)]
 internal record struct InitCommonControls(int Size, uint Classes);
 
+[StructLayout(LayoutKind.Sequential)]
+internal struct StartupInfo
+{
+    public int Size;
+    public nint Reserved, Desktop, Title;
+    public int X, Y, Width, Height, CharactersX, CharactersY, FillAttribute, Flags;
+    public short ShowWindow, ReservedLength;
+    public nint ReservedData, Input, Output, Error;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct ProcessInfo
+{
+    public nint Process, Thread;
+    public uint ProcessId, ThreadId;
+}
+
 internal static unsafe partial class Native
 {
     public const uint WM_DESTROY = 0x2, WM_CLOSE = 0x10, WM_SETTINGCHANGE = 0x1A, WM_MOUSEACTIVATE = 0x21,
@@ -127,6 +144,7 @@ internal static unsafe partial class Native
     public const uint MF_STRING = 0, MF_GRAYED = 0x1, MF_CHECKED = 0x8, MF_POPUP = 0x10, MF_SEPARATOR = 0x800, MFT_RADIOCHECK = 0x200, MF_BYPOSITION = 0x400;
     public const int COLOR_MENUTEXT = 7, COLOR_GRAYTEXT = 17, IDC_ARROW = 32512, IDC_HAND = 32649;
     public const int WH_MSGFILTER = -1, MSGF_MENU = 2;
+    public const uint MB_ICONWARNING = 0x30, MB_SETFOREGROUND = 0x10000, INFINITE = uint.MaxValue, ASFW_ANY = uint.MaxValue;
     public const uint TPM_BOTTOMALIGN = 0x20, TPM_NONOTIFY = 0x80, TPM_RETURNCMD = 0x100, TPM_RIGHTBUTTON = 0x2;
 
     [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)]
@@ -317,6 +335,45 @@ internal static unsafe partial class Native
     [LibraryImport("kernel32")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool CloseHandle(nint handle);
+    /// <summary>Returns a handle of the new process that has to be closed, or zero.</summary>
+    /// <param name="path">A full path, so that Windows does not look for the program anywhere else.</param>
+    public static nint StartProcess(string path, string arguments)
+    {
+        var startup = new StartupInfo { Size = sizeof(StartupInfo) };
+        ProcessInfo created;
+        fixed (char* commandLine = $"\"{path}\" {arguments}\0".ToCharArray()) // Windows may write into it.
+            if (!CreateProcessW(path, commandLine, 0, 0, false, 0, 0, null, startup, out created)) return 0;
+        CloseHandle(created.Thread);
+        return created.Process;
+    }
+
+    public static bool HasExited(nint process, out uint code)
+    {
+        code = 1;
+        if (WaitForSingleObject(process, 0) != 0) return false;
+        GetExitCodeProcess(process, out code);
+        return true;
+    }
+
+    [LibraryImport("kernel32", StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool CreateProcessW(string path, char* commandLine, nint processSecurity, nint threadSecurity, [MarshalAs(UnmanagedType.Bool)] bool inherit, uint flags, nint environment, string? folder, in StartupInfo startup, out ProcessInfo created);
+    /// <summary>Unlike Environment.TickCount64 it counts also the time when the computer sleeps.</summary>
+    [LibraryImport("kernel32")]
+    public static partial long GetTickCount64();
+    [LibraryImport("kernel32")]
+    public static partial uint WaitForSingleObject(nint handle, uint milliseconds);
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool AllowSetForegroundWindow(uint process);
+    [LibraryImport("kernel32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetExitCodeProcess(nint process, out uint code);
+    [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial int MessageBoxW(nint owner, string text, string title, uint type);
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SetMenuDefaultItem(nint menu, int item, uint byPosition);
     [LibraryImport("kernel32")]
     public static partial uint GetCurrentThreadId();
     [LibraryImport("kernel32")]
