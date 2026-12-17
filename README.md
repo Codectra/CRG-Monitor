@@ -5,11 +5,11 @@
 [![Tests](https://github.com/Codectra/CRG-Monitor/actions/workflows/tests.yml/badge.svg)](https://github.com/Codectra/CRG-Monitor/actions/workflows/tests.yml)
 [![Coverage](https://github.com/Codectra/CRG-Monitor/blob/badges/coverage.svg?raw=true)](https://github.com/Codectra/CRG-Monitor/actions/workflows/tests.yml)
 
-A small, light monitor for the Windows 11 taskbar. It shows the load and temperature of the CPU, GPU and RAM and the temperature of your drive right on the taskbar, next to the tray arrow, so you never have to open anything to see them.
+A small, light monitor for the taskbar of Windows 10 and 11. It shows the load and temperature of the CPU, GPU and RAM and the temperature of your drive right on the taskbar, next to the tray arrow, so you never have to open anything to see them.
 
-![The five looks, and the first one on a light taskbar](docs/images/looks.png)
+![Three of the looks with every graph type, in different colors](docs/images/graphs-and-colors.png)
 
-- **Light.** Two native programs without a framework to install. Together they use about 15 MB of private memory and less than 0.1 % of the processor.
+- **Light.** Two native programs without a framework to install. Together they use less than 20 MB of private memory and less than 1 % of one processor core.
 - **Any temperature you like.** Add motherboard sensors, NVMe drives or single memory modules, give them your own names and choose the temperature at which they turn red.
 - **Your look.** Five layouts in three widths, five graph types and five color sets, for dark and light taskbars.
 - **14 languages.** English by default, the others are in the menu.
@@ -17,6 +17,8 @@ A small, light monitor for the Windows 11 taskbar. It shows the load and tempera
 - **No telemetry.** The app connects to the internet only to ask GitHub for the newest version and to download it when you click. It sends nothing about you or your computer, and you can turn it off.
 
 ## Installation
+
+You need 64-bit Windows 11, or Windows 10 version 21H2 or newer, on an Intel or AMD processor.
 
 1. Download `CrgMonitorSetup.exe` from the [latest release](../../releases/latest) and run it. Windows asks for administrator rights once.
 2. If the computer does not have the [PawnIO](https://pawnio.eu/) driver yet, the installer offers to download it from its author. Without it you will not see CPU, RAM and motherboard temperatures, everything else works.
@@ -32,11 +34,11 @@ Every update is signed by the author, and the app refuses one without the right 
 
 ### Uninstalling
 
-You can uninstall CRG Monitor in Windows Settings. The PawnIO driver stays, because other programs may be using it.
+You can uninstall CRG Monitor in Windows Settings. Your settings are deleted too. The PawnIO driver stays, because other programs may be using it.
 
 ## Using it
 
-<img src="docs/images/menu.png" alt="The menu" width="300" align="right">
+<img src="docs/images/menu.png" alt="The menu" width="250" align="right">
 
 Right-click the strip to open the menu.
 
@@ -45,9 +47,11 @@ Right-click the strip to open the menu.
 - **Add temperature:** lists every sensor that can be read right now with its current value. Pick one and name it. Most motherboards do not say what a sensor measures, so compare the value with what you expect, for example the water in your cooler.
 - **Red from:** the temperature at which an added sensor turns red.
 - **Width:** narrow leaves more room for icons on a small screen, wide has longer graphs. If the strip would take more than 40 % of the taskbar, it gets narrower by itself.
-- **Look, Graph type, Colors:** see the picture below.
+- **Look, Graph type, Colors:** the picture at the top has every graph type and color set, the one below has all five looks.
 
-![The graph types in different colors](docs/images/graphs-and-colors.png)
+<br clear="right">
+
+![The five looks, and the first one on a light taskbar](docs/images/looks.png)
 
 Settings are stored in `%LOCALAPPDATA%\CrgMonitor\settings.ini`.
 
@@ -62,7 +66,7 @@ Settings are stored in `%LOCALAPPDATA%\CrgMonitor\settings.ini`.
 | RAM temperature | DDR5 modules, and those DDR4 and DDR3 modules that have a sensor | yes |
 | Motherboard sensors | boards with a Nuvoton NCT6683, NCT6686, NCT6687 or NCT6775 to NCT6799 chip, or an ITE IT86xx or IT87xx chip | yes |
 
-A value that cannot be read is shown as `–`, never as an old or made-up number.
+A value that cannot be read is shown as `–`, never as a made-up number. When a sensor stops answering, its last value stays for a few seconds, for memory at most a minute.
 
 Not supported: liquid coolers that report their temperature only over USB, the memory of Intel workstations and servers, and the sensors of most notebook motherboards.
 
