@@ -130,6 +130,7 @@ internal sealed unsafe class StripWindow
     private void Show(Snapshot snapshot)
     {
         (_snapshot, _shownAt) = (snapshot, Environment.TickCount64);
+        if (_settings.OfferDisk(snapshot.Sensors)) SettingsStore.Save(_settings);
         foreach (var entry in _settings.Entries) HistoryOf(entry).Add(StripRenderer.GraphPercent(entry, snapshot));
         Redraw();
     }

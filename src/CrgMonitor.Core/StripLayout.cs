@@ -14,6 +14,9 @@ public enum StripStyle
     Columns,
 }
 
+/// <summary>How much space the strip takes. In the same order as in the menu.</summary>
+public enum StripWidth { Narrow, Normal, Wide }
+
 public enum TextRole { Label, Percent, Temperature }
 
 public enum TextAlign { Left, Center, Right }
@@ -56,18 +59,24 @@ public sealed class StripLayout
     private readonly double _scale;
     private readonly int _height;
     private readonly Func<string, int, int> _measure;
+    private readonly StripWidth _width;
 
-    private StripLayout(StripEntry[] visible, bool ramTemperature, double scale, int height, Func<string, int, int> measure) =>
-        (_visible, _ramTemperature, _scale, _height, _measure) = (visible, ramTemperature, scale, height, measure);
+    private StripLayout(StripEntry[] visible, bool ramTemperature, double scale, int height, Func<string, int, int> measure, StripWidth width) =>
+        (_visible, _ramTemperature, _scale, _height, _measure, _width) = (visible, ramTemperature, scale, height, measure, width);
 
-    /// <summary>Lays the metrics out left to right. When they do not fit, the narrowest style is used instead.</summary>
+    /// <summary>Lays the metrics out left to right. When they do not fit, the strip gets narrower, and at last it shows only numbers.</summary>
     /// <param name="ramTemperature">Whether this PC has memory modules with a readable sensor.</param>
     /// <param name="measure">Returns the width of a text at a font size, both in device pixels.</param>
     public static StripPlan Build(AppSettings settings, bool ramTemperature, double scale, int height, int available, Func<string, int, int> measure)
     {
-        var layout = new StripLayout(settings.Entries.Where(entry => entry.Visible).ToArray(), ramTemperature, scale, height, measure);
-        var plan = layout.Build(settings, settings.Style);
-        return plan.Width > available ? layout.Build(settings, StripStyle.Columns) : plan;
+        var visible = settings.Entries.Where(entry => entry.Visible).ToArray();
+        StripPlan Try(StripStyle style, StripWidth width) => new StripLayout(visible, ramTemperature, scale, height, measure, width).Build(settings, style);
+        for (var width = settings.Width; width >= StripWidth.Narrow; width--)
+        {
+            var plan = Try(settings.Style, width);
+            if (plan.Width <= available) return plan;
+        }
+        return Try(StripStyle.Columns, StripWidth.Narrow);
     }
 
     private StripPlan Build(AppSettings settings, StripStyle style)
@@ -91,13 +100,14 @@ public sealed class StripLayout
             var texts = new List<TextBox>(3);
             var (width, graph) = style switch
             {
+                StripStyle.Line when _width == StripWidth.Narrow => NarrowLine(content, texts),
                 StripStyle.Line => Line(content, texts),
                 StripStyle.Big => Big(content, texts),
                 StripStyle.Overlay => Overlay(content, texts),
                 StripStyle.Vertical => Vertical(content, texts),
                 _ => Columns(content, texts),
             };
-            if (items.Count > 0) x += Px(style == StripStyle.Columns ? 12 : 15);
+            if (items.Count > 0) x += style == StripStyle.Columns ? Px(8, 12, 18) : Px(9, 15, 20);
             items.Add(new(entry, label, x, width,
                 texts.Select(t => t with { X = t.X + x }).ToArray(),
                 graph is { } g ? g with { X = g.X + x } : null));
@@ -111,7 +121,7 @@ public sealed class StripLayout
         int font = Px(12);
         int label = show.LabelWidth, percent = PercentWidth(font), temperature = TemperatureWidth(font), gap = Px(Gap);
         int row = Px(11), space = Px(4), graph = Px(20);
-        int width = label + gap + (show.OnlyTemperature ? temperature : percent) + (show.AnyTemperature ? gap + temperature : 0);
+        int width = label + gap + (show.OnlyTemperature ? temperature : percent) + (show.AnyTemperature ? gap + temperature : 0) + WiderGraph(show);
         int top = Top(show.Graph ? row + space + graph : row);
         texts.Add(new(TextRole.Label, show.LabelFont, 0, top, label, row, TextAlign.Left));
         int right = width;
@@ -125,9 +135,24 @@ public sealed class StripLayout
         return (width, show.Graph ? new(GraphKind.Solid, 0, top + row + space, width, graph) : null);
     }
 
+    /// <summary>The text above the graph decides how wide an item is. So the temperature moves down next to the graph.</summary>
+    private (int Width, GraphBox? Graph) NarrowLine(Content show, List<TextBox> texts)
+    {
+        int font = Px(12), gap = Px(Gap), main = MainWidth(show, font), temperature = TemperatureWidth(font);
+        int width = show.LabelWidth + gap + main;
+        bool moved = show.Main && show.SideTemperature;
+        int row = Px(11), space = Px(4), lower = show.Graph ? Px(20) : moved ? row : 0;
+        int top = Top(lower > 0 ? row + space + lower : row), lowerTop = top + row + space;
+        texts.Add(new(TextRole.Label, show.LabelFont, 0, top, show.LabelWidth, row, TextAlign.Left));
+        if (show.Main) texts.Add(new(show.MainRole, font, width - main, top, main, row, TextAlign.Right));
+        if (moved) texts.Add(new(TextRole.Temperature, font, width - temperature, lowerTop, temperature, lower, TextAlign.Right));
+        else if (show.SideTemperature) texts.Add(new(TextRole.Temperature, font, width - temperature, top, temperature, row, TextAlign.Right));
+        return (width, show.Graph ? new(GraphKind.Solid, 0, lowerTop, moved ? width - temperature - gap : width, lower) : null);
+    }
+
     private (int Width, GraphBox? Graph) Big(Content show, List<TextBox> texts)
     {
-        int bigFont = Px(20), font = Px(11);
+        int bigFont = Px(17, 20, 20), font = Px(11);
         int number = MainWidth(show, bigFont), side = show.LabelWidth, sideX = show.Main ? number + Px(Gap) : 0;
         if (show.AnyTemperature) side = Math.Max(side, TemperatureWidth(font));
         int main = Px(20), sideRow = Px(9), space = Px(6), bar = Px(3);
@@ -143,8 +168,8 @@ public sealed class StripLayout
     {
         int font = Px(10), bigFont = Px(17);
         int label = show.LabelWidth, temperature = TemperatureWidth(font), number = MainWidth(show, bigFont);
-        int edge = Px(5), tile = Px(ContentHeight), firstRow = Px(8), top = Top(tile);
-        int width = Math.Max(Px(72), 2 * edge + Math.Max(label + Px(Gap) + temperature, number));
+        int edge = Px(4, 5, 5), tile = Px(ContentHeight), firstRow = Px(8), top = Top(tile);
+        int width = Math.Max(Px(50, 72, 72), 2 * edge + Math.Max(label + Px(Gap) + temperature, number)) + WiderGraph(show);
         texts.Add(new(TextRole.Label, show.LabelFont, edge, top + edge, label, firstRow, TextAlign.Left));
         if (show.SideTemperature) texts.Add(new(TextRole.Temperature, font, width - edge - temperature, top + edge, temperature, firstRow, TextAlign.Right));
         if (show.Main) texts.Add(new(show.MainRole, bigFont, edge, top + Px(18), number, Px(17), TextAlign.Left));
@@ -163,7 +188,7 @@ public sealed class StripLayout
             width += gap + values;
         }
         if (!show.Graph) return (width, null);
-        int graph = Px(43);
+        int graph = Px(22, 43, 43) + WiderGraph(show);
         return (width + gap + graph, new(GraphKind.Solid, width + gap, top, graph, body));
     }
 
@@ -188,6 +213,10 @@ public sealed class StripLayout
     }
 
     private int Px(double size) => Math.Max(1, (int)Math.Round(size * _scale));
+
+    private int Px(double narrow, double normal, double wide) => Px(_width switch { StripWidth.Narrow => narrow, StripWidth.Wide => wide, _ => normal });
+
+    private int WiderGraph(Content show) => _width == StripWidth.Wide && show.Graph ? Px(35) : 0;
 
     private int Top(int content) => Math.Max(0, (_height - content) / 2);
 

@@ -12,10 +12,13 @@ public sealed class AppSettings
     public int RefreshSeconds { get; set; } = 1;
     public bool FirstRunDone { get; set; }
     public bool CheckForUpdates { get; set; } = true;
+    /// <summary>The strip has already got its first disk, or there was none. A disk that the user removed must not come back.</summary>
+    public bool DiskOffered { get; set; }
     public StripStyle Style { get; set; } = StripStyle.Line;
     public Language Language { get; set; } = Language.English;
     public ColorTheme Theme { get; set; } = ColorTheme.Aurora;
     public GraphStyle Graph { get; set; } = GraphStyle.AreaLine;
+    public StripWidth Width { get; set; } = StripWidth.Normal;
     public const int MaxAdded = 8;
 
     private readonly List<StripEntry> _entries = Enum.GetValues<MetricKind>().Select(StripEntry.For).ToList();
@@ -33,6 +36,16 @@ public sealed class AppSettings
         if (!CanAdd || !SensorId.IsKnown(sensor) || Find(sensor) is not null) return;
         int color = Enumerable.Range(0, StripColors.AccentCount).MinBy(c => _entries.Count(entry => StripColors.AccentOf(entry) == c));
         _entries.Add(new(sensor, Limit: SensorId.DefaultLimit(sensor), Color: color, Name: NameOrDefault(sensor, name)));
+    }
+
+    /// <summary>At the very first start puts a disk next to the built-in metrics. True when there is something to save.</summary>
+    /// <param name="sensors">What can be read, with the most important disk before the others.</param>
+    public bool OfferDisk(IReadOnlyList<SensorReading> sensors)
+    {
+        if (DiskOffered) return false;
+        DiskOffered = true;
+        if (!_entries.Exists(entry => SensorId.IsDisk(entry.Id)) && sensors.FirstOrDefault(sensor => SensorId.IsDisk(sensor.Id)).Id is { } disk) Add(disk, "");
+        return true;
     }
 
     /// <summary>Removes an added temperature. A built-in metric can only be hidden.</summary>
@@ -89,8 +102,10 @@ public sealed class AppSettings
                 case "language": settings.Language = ParseName(value, settings.Language, Name); break;
                 case "colors": settings.Theme = ParseName(value, settings.Theme, Name); break;
                 case "graph": settings.Graph = ParseName(value, settings.Graph, Name); break;
+                case "width": settings.Width = ParseName(value, settings.Width, Name); break;
                 case "temperatures": settings.ShowTemperatures = ParseBool(value, settings.ShowTemperatures); break;
                 case "updates": settings.CheckForUpdates = ParseBool(value, settings.CheckForUpdates); break;
+                case "diskoffered": settings.DiskOffered = ParseBool(value, settings.DiskOffered); break;
                 case "firstrundone": settings.FirstRunDone = ParseBool(value, settings.FirstRunDone); break;
                 case "refresh":
                     if (RefreshChoices.Contains(ParseNumber(value))) settings.RefreshSeconds = ParseNumber(value);
@@ -108,9 +123,11 @@ public sealed class AppSettings
         .Append("language=").Append(Name(Language)).Append('\n')
         .Append("colors=").Append(Name(Theme)).Append('\n')
         .Append("graph=").Append(Name(Graph)).Append('\n')
+        .Append("width=").Append(Name(Width)).Append('\n')
         .Append("temperatures=").Append(Format(ShowTemperatures)).Append('\n')
         .Append("refresh=").Append(ValueText.Number(RefreshSeconds)).Append('\n')
         .Append("updates=").Append(Format(CheckForUpdates)).Append('\n')
+        .Append("diskoffered=").Append(Format(DiskOffered)).Append('\n')
         .Append("firstrundone=").Append(Format(FirstRunDone)).Append('\n')
         .ToString();
 
@@ -158,6 +175,13 @@ public sealed class AppSettings
         GraphStyle.Bars => "bars",
         GraphStyle.Blocks => "blocks",
         _ => "arealine",
+    };
+
+    private static string Name(StripWidth width) => width switch
+    {
+        StripWidth.Narrow => "narrow",
+        StripWidth.Wide => "wide",
+        _ => "normal",
     };
 
     private static T ParseName<T>(string value, T fallback, Func<T, string> name) where T : struct, Enum
