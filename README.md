@@ -1,5 +1,7 @@
 # CRG Monitor
 
+[![Tests](https://github.com/Codectra/CRG-Monitor/actions/workflows/tests.yml/badge.svg)](https://github.com/Codectra/CRG-Monitor/actions/workflows/tests.yml)
+
 A small, light monitor for the Windows 11 taskbar. It shows the load and temperature of the CPU, GPU and RAM right on the taskbar, next to the tray arrow, so you never have to open anything to see them.
 
 ![The five looks, and the first one on a light taskbar](docs/images/looks.png)

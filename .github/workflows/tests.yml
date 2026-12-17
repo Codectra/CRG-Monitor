@@ -1,0 +1,25 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+      - name: Run the tests
+        run: dotnet test tests/CrgMonitor.Tests
+      - name: Build the app
+        run: dotnet publish src/CrgMonitor -c Release -o artifacts/app
+      - name: Build the temperature service
+        run: dotnet publish src/CrgMonitor.TempService -c Release -o artifacts/service
