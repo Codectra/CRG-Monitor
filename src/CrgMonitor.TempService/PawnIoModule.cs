@@ -27,8 +27,9 @@ internal interface IDriverModule : IDisposable
 }
 
 /// <summary>One signed module loaded into the PawnIO driver, and the lock that monitoring tools share for its bus.</summary>
+/// <param name="lockName">Null when the module reads something that programs do not have to share.</param>
 /// <param name="folder">Where PawnIO is, below Program Files.</param>
-internal sealed unsafe class PawnIoModule(string fileName, string lockName, string folder = "PawnIO") : IDriverModule
+internal sealed unsafe class PawnIoModule(string fileName, string? lockName, string folder = "PawnIO") : IDriverModule
 {
     private const uint BusWaitMs = 200;
     private const long ReopenMs = 5000;
@@ -36,11 +37,13 @@ internal sealed unsafe class PawnIoModule(string fileName, string lockName, stri
     private static nint s_library;
 
     // Everyone must be able to open the lock, otherwise tools started later (FanControl, HWiNFO) could not.
-    private readonly nint _busLock = ServiceNative.WithSecurity("D:(A;;GA;;;WD)",
-        security => ServiceNative.CreateMutexW(security, false, lockName));
+    private readonly nint _busLock = lockName is null ? 0 : ServiceNative.WithSecurity("D:(A;;GA;;;WD)",
+        security => ServiceNative.CreateMutexW(security, false, lockName!));
 
     private nint _handle;
     private long _nextOpen;
+
+    public string FileName => fileName;
 
     public string? Problem { get; private set; }
 
@@ -49,13 +52,17 @@ internal sealed unsafe class PawnIoModule(string fileName, string lockName, stri
     public bool Lock()
     {
         if (!IsAvailable) return false;
+        if (lockName is null) return true;
         uint wait = ServiceNative.WaitForSingleObject(_busLock, BusWaitMs);
         if (wait is ServiceNative.WaitObject0 or ServiceNative.WaitAbandoned) return true;
         Problem = "The bus is being used by another program.";
         return false;
     }
 
-    public void Unlock() => ServiceNative.ReleaseMutex(_busLock);
+    public void Unlock()
+    {
+        if (_busLock != 0) ServiceNative.ReleaseMutex(_busLock);
+    }
 
     public ModuleResult Execute(ReadOnlySpan<byte> function, ReadOnlySpan<ulong> input, Span<ulong> output)
     {
@@ -89,7 +96,7 @@ internal sealed unsafe class PawnIoModule(string fileName, string lockName, stri
     {
         if (Environment.TickCount64 < _nextOpen) return false;
         _nextOpen = Environment.TickCount64 + ReopenMs;
-        if (_busLock == 0)
+        if (_busLock == 0 && lockName is not null)
         {
             Problem = "The bus lock could not be created.";
             return false;

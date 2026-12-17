@@ -1,7 +1,8 @@
 namespace CrgMonitor.Core;
 
 /// <summary>
-/// Finds the temperature sensors of DDR5 modules and reports the hottest one.
+/// Finds the temperature sensors of memory modules and reports the hottest one. DDR5 has the sensor in the same chip
+/// as the description of the module, DDR4 and DDR3 next to it and only in some modules.
 /// It cannot write to the modules: the only thing it gets is a function that reads.
 /// </summary>
 public sealed class RamSensors(RamSensors.ReadRegister read)
@@ -11,9 +12,16 @@ public sealed class RamSensors(RamSensors.ReadRegister read)
 
     public const int SlotCount = 8;
 
-    private const byte FirstAddress = 0x50, LastAddress = FirstAddress + SlotCount - 1;
+    private const byte FirstAddress = 0x50, FirstOlderSensor = 0x18;
+
+    // DDR5
     private const byte TypeRegister = 0x00, CapabilityRegister = 0x05, SensorConfigRegister = 0x1A, TemperatureRegister = 0x31;
     private const int HubWithSensor = 0x1851; // JEDEC type 5118, low byte first
+
+    // Older modules: bytes of the description, and registers of the sensor as defined by JEDEC JC-42.4
+    private const byte MemoryKind = 2, Ddr3 = 0x0B, Ddr3SensorFlag = 32, Ddr4 = 0x0C, Ddr4SensorFlag = 14;
+    private const byte OlderCapability = 0, OlderConfig = 1, OlderTemperature = 5, OlderManufacturer = 6;
+    private const int CapabilityUnused = 0xFF00, ConfigUnusedOrOff = 0xF920;
 
     // The bus is slow and shared with programs that control RGB lights, and RAM warms up slowly.
     private const long ReadEveryMs = 10_000, SearchEveryMs = 60_000, KeepMs = 60_000;
@@ -48,7 +56,7 @@ public sealed class RamSensors(RamSensors.ReadRegister read)
 
         _nextAccess = nowMs + ReadEveryMs;
         var slots = new double?[SlotCount];
-        foreach (byte address in _addresses) slots[address - FirstAddress] = Read(address);
+        foreach (byte address in _addresses) slots[address % SlotCount] = Read(address);
 
         if (slots.Max() is double hottest) (_last, BySlot, _lastSuccess) = (hottest, slots, nowMs);
         else if (nowMs - _lastSuccess > KeepMs) (_last, BySlot) = (null, null);
@@ -56,8 +64,11 @@ public sealed class RamSensors(RamSensors.ReadRegister read)
     }
 
     /// <summary>Reads one module right away.</summary>
-    public double? Read(byte address) =>
-        read(address, TemperatureRegister, true) is int value ? SensorDecoder.Ddr5((ushort)value) : null;
+    public double? Read(byte address)
+    {
+        if (address < FirstAddress) return ReadOlder(address, OlderTemperature) is int older ? SensorDecoder.Jc42((ushort)older) : null;
+        return read(address, TemperatureRegister, true) is int value ? SensorDecoder.Ddr5((ushort)value) : null;
+    }
 
     /// <summary>Starts over, for example after the PC wakes up.</summary>
     public void Reset()
@@ -70,12 +81,34 @@ public sealed class RamSensors(RamSensors.ReadRegister read)
 
     private void Search()
     {
-        for (byte address = FirstAddress; address <= LastAddress; address++)
+        for (int slot = 0; slot < SlotCount; slot++)
         {
-            if (_addresses.Contains(address) || read(address, TypeRegister, true) != HubWithSensor) continue;
-            bool hasSensor = read(address, CapabilityRegister, false) is int capability && (capability & 2) != 0;
-            bool running = read(address, SensorConfigRegister, false) is int config && (config & 1) == 0;
-            if (hasSensor && running) _addresses.Add(address);
+            byte module = (byte)(FirstAddress + slot), olderSensor = (byte)(FirstOlderSensor + slot);
+            if (_addresses.Contains(module) || _addresses.Contains(olderSensor) || read(module, TypeRegister, true) is not int type) continue;
+            if (type == HubWithSensor)
+            {
+                if (IsRunningHub(module)) _addresses.Add(module);
+            }
+            else if (SaysItHasSensor(module) && IsRunningOlderSensor(olderSensor)) _addresses.Add(olderSensor);
         }
     }
+
+    private bool IsRunningHub(byte module) =>
+        read(module, CapabilityRegister, false) is int capability && (capability & 2) != 0
+        && read(module, SensorConfigRegister, false) is int config && (config & 1) == 0;
+
+    private bool SaysItHasSensor(byte module)
+    {
+        byte? flagAt = read(module, MemoryKind, false) switch { Ddr3 => Ddr3SensorFlag, Ddr4 => Ddr4SensorFlag, _ => null };
+        return flagAt is byte at && read(module, at, false) is int flag && (flag & 0x80) != 0;
+    }
+
+    private bool IsRunningOlderSensor(byte address) =>
+        ReadOlder(address, OlderCapability) is int capability && (capability & CapabilityUnused) == 0
+        && ReadOlder(address, OlderConfig) is int config && (config & ConfigUnusedOrOff) == 0
+        && ReadOlder(address, OlderManufacturer) is not (null or 0 or 0xFFFF);
+
+    /// <summary>These sensors send the high byte first, the opposite of what the bus does with words.</summary>
+    private int? ReadOlder(byte address, byte register) =>
+        read(address, register, true) is int word ? word >> 8 & 0xFF | (word & 0xFF) << 8 : null;
 }

@@ -116,9 +116,7 @@ Name: "pawnio"; Description: "{cm:PawnIoTask}"; Check: not PawnIoInstalled
 [Files]
 Source: "..\artifacts\app\CrgMonitor.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\artifacts\service\CrgMonitorTemp.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\artifacts\service\AMDFamily17.bin"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\artifacts\service\SmbusPIIX4.bin"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\artifacts\service\LpcIO.bin"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\artifacts\service\*.bin"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "..\third_party\pawnio\README.md"; DestDir: "{app}"; DestName: "PawnIO-modules.txt"; Flags: ignoreversion
 Source: "..\third_party\pawnio\COPYING.LGPL-2.1.txt"; DestDir: "{app}"; DestName: "PawnIO-modules-LICENSE.txt"; Flags: ignoreversion

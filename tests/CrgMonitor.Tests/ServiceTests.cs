@@ -5,12 +5,15 @@ using CrgMonitor.TempService;
 /// <summary>The temperature service with a pretend driver. Nothing here touches the hardware.</summary>
 public class ServiceTests
 {
-    /// <summary>Answers like the three PawnIO modules and fails the test when the service asks for anything it must not do.</summary>
+    /// <summary>Answers like the PawnIO modules and fails the test when the service asks for anything it must not do.</summary>
     private sealed class FakeDriver : IDriverModule
     {
         public ulong Cpu = Register(60);
+        public ulong IntelStatus = 0x883D0800, IntelTarget = 0x00640000; // 61 degrees below 100
         public readonly Dictionary<(ulong Address, ulong Register), ulong> Memory = [];
         public readonly FakeBoard Board = new();
+        /// <summary>Used instead of Board when set.</summary>
+        public IBoardPorts? OtherBoard;
         public bool IsAvailable { get; set; } = true;
         public bool IsBusy, IsDisposed;
         public int Calls, Closed;
@@ -19,9 +22,11 @@ public class ServiceTests
 
         public string? Problem => IsAvailable ? null : "PawnIO is not installed.";
 
-        public bool Lock() => IsAvailable && !IsBusy && Board.Lock();
+        private IBoardPorts Ports => OtherBoard ?? Board;
 
-        public void Unlock() => Board.Unlock();
+        public bool Lock() => IsAvailable && !IsBusy && Ports.Lock();
+
+        public void Unlock() => Ports.Unlock();
 
         public ModuleResult Execute(ReadOnlySpan<byte> function, ReadOnlySpan<ulong> input, Span<ulong> output)
         {
@@ -30,23 +35,47 @@ public class ServiceTests
             if (IsBusy) return ModuleResult.Busy;
             Calls++;
             Assert.Equal(0, function[^1]);
-            switch (Encoding.ASCII.GetString(function[..^1]))
+            string name = Encoding.ASCII.GetString(function[..^1]);
+            // The modules refuse a call with a different number of values.
+            Assert.Equal(name switch
+            {
+                "ioctl_read_smn" or "ioctl_read_smu" or "ioctl_read_msr" or "ioctl_pio_inb" => (1, 1),
+                "ioctl_read_miscctl" => (2, 1),
+                "ioctl_select_slot" => (1, 0),
+                "ioctl_find_bars" => (0, 0),
+                "ioctl_pio_outb" => (2, 0),
+                _ => (5, input[3] == 3 ? 2 : 1),
+            }, (input.Length, output.Length));
+            switch (name)
             {
                 case "ioctl_read_smn":
                     Assert.Equal(0x59800ul, input[0]);
                     output[0] = Cpu;
                     return ModuleResult.Ok;
+                case "ioctl_read_miscctl":
+                    Assert.Equal([0ul, 0xA4ul], input);
+                    output[0] = Cpu;
+                    return ModuleResult.Ok;
+                case "ioctl_read_smu":
+                    Assert.Equal(0xD8200CA4ul, input[0]);
+                    output[0] = Cpu;
+                    return ModuleResult.Ok;
+                case "ioctl_read_msr":
+                    Assert.True(input[0] is 0x1B1 or 0x1A2);
+                    output[0] = input[0] == 0x1B1 ? IntelStatus : IntelTarget;
+                    return ModuleResult.Ok;
                 case "ioctl_smbus_xfer":
                     Assert.Equal(1ul, input[1]); // reading, never writing
-                    Assert.InRange(input[0], 0x50ul, 0x57ul);
+                    Assert.True(input[0] is >= 0x18 and <= 0x1F or >= 0x50 and <= 0x57);
+                    Assert.Equal(input[0] < 0x50 || input[2] is 0x00 or 0x31 ? 3ul : 2ul, input[3]); // words and bytes
                     if (!Memory.TryGetValue((input[0], input[2]), out ulong value)) return ModuleResult.Unavailable;
                     output[0] = value;
                     return ModuleResult.Ok;
-                case "ioctl_select_slot": return Result(Board.SelectSlot((int)input[0]));
-                case "ioctl_find_bars": return Result(Board.AllowChipPorts());
-                case "ioctl_pio_outb": return Result(Board.Write((ushort)input[0], (byte)input[1]));
+                case "ioctl_select_slot": return Result(Ports.SelectSlot((int)input[0]));
+                case "ioctl_find_bars": return Result(Ports.AllowChipPorts());
+                case "ioctl_pio_outb": return Result(Ports.Write((ushort)input[0], (byte)input[1]));
                 case "ioctl_pio_inb":
-                    output[0] = Board.Read((ushort)input[0]) ?? 0;
+                    output[0] = Ports.Read((ushort)input[0]) ?? 0;
                     return ModuleResult.Ok;
             }
             Assert.Fail("Unexpected function.");
@@ -80,7 +109,7 @@ public class ServiceTests
         board.Board.Registers[0x1A0] = 0x0B;
         string section = NewSection();
         using var stop = new ManualResetEvent(false);
-        using var publisher = new Publisher(section, new(cpu, isRyzen: true, ""), new(ram, isAmd: true), new(board));
+        using var publisher = new Publisher(section, new(cpu, CpuKind.Ryzen, ""), new(ram, isSupported: true), new(board));
         var service = new Thread(() => publisher.Run(stop, 20));
         service.Start();
 
@@ -112,7 +141,7 @@ public class ServiceTests
     {
         FakeDriver cpu = new(), ram = new(), board = new();
         string section = NewSection();
-        new Publisher(section, new(cpu, true, ""), new(ram, true), new(board)).Dispose();
+        new Publisher(section, new(cpu, CpuKind.Ryzen, ""), new(ram, true), new(board)).Dispose();
         Assert.True(cpu.IsDisposed && ram.IsDisposed && board.IsDisposed);
         Assert.Equal(0, Native.OpenFileMappingW(4, false, section));
     }
@@ -121,7 +150,7 @@ public class ServiceTests
     public void Without_a_place_to_write_the_service_ends_and_closes_the_drivers()
     {
         var driver = new FakeDriver();
-        Assert.Throws<InvalidOperationException>(() => new Publisher(@"No\Such\Place", new(driver, true, ""), new(new FakeDriver(), true), new(new FakeDriver())));
+        Assert.Throws<InvalidOperationException>(() => new Publisher(@"No\Such\Place", new(driver, CpuKind.Ryzen, ""), new(new FakeDriver(), true), new(new FakeDriver())));
         Assert.True(driver.IsDisposed);
     }
 
@@ -129,7 +158,7 @@ public class ServiceTests
     public void The_cpu_keeps_its_value_for_five_seconds_while_the_bus_is_busy()
     {
         var driver = new FakeDriver();
-        using var sensor = new CpuSensor(driver, isRyzen: true, "");
+        using var sensor = new CpuSensor(driver, CpuKind.Ryzen, "");
         Assert.Equal(60, sensor.Read(1000));
         driver.IsBusy = true;
         Assert.Equal(60, sensor.Read(6000));
@@ -142,7 +171,7 @@ public class ServiceTests
     public void A_failed_cpu_reading_shows_nothing_and_opens_the_driver_again()
     {
         var driver = new FakeDriver();
-        using var sensor = new CpuSensor(driver, isRyzen: true, "");
+        using var sensor = new CpuSensor(driver, CpuKind.Ryzen, "");
         sensor.Read(0);
         driver.IsAvailable = false;
         Assert.Null(sensor.Read(1000));
@@ -157,19 +186,91 @@ public class ServiceTests
 
     [Fact]
     public void Older_ryzens_are_corrected() =>
-        Assert.Equal(50, new CpuSensor(new FakeDriver(), isRyzen: true, "AMD Ryzen 7 2700X Eight-Core Processor").Read(0));
+        Assert.Equal(50, new CpuSensor(new FakeDriver(), CpuKind.Ryzen, "AMD Ryzen 7 2700X Eight-Core Processor").Read(0));
+
+    [Fact]
+    public void Intel_processors_tell_their_distance_from_the_limit()
+    {
+        var driver = new FakeDriver();
+        using var sensor = new CpuSensor(driver, CpuKind.Intel, "");
+        Assert.Equal(39, sensor.Read(0));
+        driver.IntelTarget = 0x00690000; // this one slows down at 105
+        Assert.Equal(44, sensor.Read(1000));
+        driver.IntelStatus = 0; // a virtual computer
+        Assert.Null(sensor.Read(2000));
+        Assert.Contains("impossible", sensor.Problem);
+    }
+
+    [Theory]
+    [InlineData(CpuKind.OlderAmd, 60.0)]
+    [InlineData(CpuKind.Fx, 60.0)]
+    [InlineData(CpuKind.LateApu, null)]
+    internal void Amd_processors_before_ryzen_have_their_own_registers(CpuKind kind, double? shifted)
+    {
+        var driver = new FakeDriver();
+        using var sensor = new CpuSensor(driver, kind, "");
+        Assert.Equal(60, sensor.Read(0));
+        driver.Cpu = FakeDriver.Register(60 + 49) | 3u << 16;
+        Assert.Equal(shifted, sensor.Read(1000));
+    }
 
     [Fact]
     public void Other_processors_are_left_alone()
     {
         var driver = new FakeDriver();
-        using var cpu = new CpuSensor(driver, isRyzen: false, "");
-        using var ram = new RamSensor(driver, isAmd: false);
+        using var cpu = new CpuSensor(driver, CpuKind.Unsupported, "");
+        using var ram = new RamSensor(driver, isSupported: false);
         Assert.Null(cpu.Read(0));
         Assert.Null(ram.Read(0));
         Assert.Equal(0, driver.Calls);
-        Assert.Contains("not an AMD Ryzen", cpu.Problem);
-        Assert.Contains("AMD processor", ram.Problem);
+        Assert.Contains("not supported", cpu.Problem);
+        Assert.Contains("AMD or Intel", ram.Problem);
+    }
+
+    [Fact]
+    public void Every_computer_gets_a_module_that_is_installed_with_the_service()
+    {
+        string[] files =
+        [
+            .. Enum.GetValues<CpuKind>().Select(kind => Use(CpuSensor.NewModule(kind))),
+            Use(RamSensor.NewModule(CpuVendor.Amd)), Use(RamSensor.NewModule(CpuVendor.Intel)), Use(BoardSensor.NewModule()),
+        ];
+        Assert.Equal(["AMDFamily17.bin", "AMDFamily17.bin", "AMDFamily10.bin", "AMDFamily10.bin", "AMDFamily10.bin", "IntelMSR.bin", "SmbusPIIX4.bin", "SmbusI801.bin", "LpcIO.bin"], files);
+        Assert.All(files, file => Assert.True(File.Exists(Path.Combine(AppContext.BaseDirectory, file)), file));
+
+        static string Use(PawnIoModule module)
+        {
+            using (module) return module.FileName;
+        }
+    }
+
+    [Fact]
+    public void Older_memory_has_its_sensor_at_another_address()
+    {
+        var driver = new FakeDriver();
+        driver.Memory[(0x52, 0)] = 0x1123;
+        driver.Memory[(0x52, 2)] = 0x0C;
+        driver.Memory[(0x52, 14)] = 0x80;
+        (driver.Memory[(0x1A, 0)], driver.Memory[(0x1A, 1)], driver.Memory[(0x1A, 6)]) = (0xEF00, 0x0000, 0x851C);
+        driver.Memory[(0x1A, 5)] = 0x88C2; // 40.5 °C with the high byte first
+        using var sensor = new RamSensor(driver, isSupported: true);
+        Assert.Equal(40.5, sensor.Read(0));
+        Assert.Equal(40.5, sensor.Modules.BySlot![2]);
+    }
+
+    [Fact]
+    public void The_second_chip_of_a_board_has_its_own_driver()
+    {
+        FakeSuperIo.Chip first = new FakeSuperIo.Chip(0x8688, 0x0A40).Signed().Set(0x29, 31), second = new FakeSuperIo.Chip(0x8733, 0x0A60) { IsOpen = true }.Signed().Set(0x29, 41);
+        FakeDriver access = new() { OtherBoard = new FakeSuperIo(first, second) }, other = new() { OtherBoard = new FakeSuperIo(first, second) };
+        var sensor = new BoardSensor(access, other);
+        var values = sensor.Read(0)!;
+        Assert.Equal((31.0, 41.0), (values[0], values[6]));
+        Assert.Equal([0x8688, 0x8733], sensor.ChipIds);
+        sensor.Reset();
+        Assert.Equal((1, 1), (access.Closed, other.Closed));
+        sensor.Dispose();
+        Assert.True(access.IsDisposed && other.IsDisposed);
     }
 
     [Fact]
@@ -177,7 +278,7 @@ public class ServiceTests
     {
         var driver = new FakeDriver { IsAvailable = false };
         driver.AddMemory(0x50, 40);
-        using var sensor = new RamSensor(driver, isAmd: true);
+        using var sensor = new RamSensor(driver, isSupported: true);
         for (long now = 0; now < 3_600_000; now += 1000) Assert.Null(sensor.Read(now));
         driver.IsAvailable = true;
         Assert.Equal(40, sensor.Read(3_600_000));
@@ -189,7 +290,7 @@ public class ServiceTests
         FakeDriver memory = new(), board = new();
         memory.AddMemory(0x50, 40);
         board.Board.Set(3, 35);
-        using var ram = new RamSensor(memory, isAmd: true);
+        using var ram = new RamSensor(memory, isSupported: true);
         using var other = new BoardSensor(board);
         Assert.Equal(40, ram.Read(0));
         Assert.Equal(35, other.Read(0)![3]);
@@ -205,10 +306,12 @@ public class ServiceTests
         Assert.Equal(35, other.Read(400_000)![3]);
     }
 
-    [Fact]
-    public void Without_the_driver_a_module_says_why_and_does_not_search_for_it_every_time()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Without_the_driver_a_module_says_why_and_does_not_search_for_it_every_time(bool shared)
     {
-        using var module = new PawnIoModule("AMDFamily17.bin", @"Local\CrgMonitorTest-" + Guid.NewGuid(), folder: "No such folder");
+        using var module = new PawnIoModule("AMDFamily17.bin", shared ? @"Local\CrgMonitorTest-" + Guid.NewGuid() : null, folder: "No such folder");
         Assert.False(module.IsAvailable);
         Assert.Equal("PawnIO is not installed.", module.Problem);
         Assert.False(module.Lock());
@@ -216,17 +319,29 @@ public class ServiceTests
     }
 
     [Theory]
-    [InlineData(0x00A60F12, 0x19)] // Ryzen 7000
-    [InlineData(0x00B40F40, 0x1A)] // Ryzen 9000
-    [InlineData(0x00800F82, 0x17)] // Ryzen 2000
-    [InlineData(0x00600F20, 0x15)] // FX
-    public void Recognizes_the_family_of_a_processor(int signature, int family) => Assert.Equal(family, Processor.Family(signature));
+    [InlineData("AMD", 0x00B40F40, 0x00, CpuKind.Ryzen)]          // Ryzen 9000
+    [InlineData("AMD", 0x00A60F12, 0x00, CpuKind.Ryzen)]          // Ryzen 7000
+    [InlineData("AMD", 0x00800F82, 0x00, CpuKind.Ryzen)]          // Ryzen 2000
+    [InlineData("AMD", 0x00600F20, 0x00, CpuKind.Fx)]             // FX-8350
+    [InlineData("AMD", 0x00610F01, 0x00, CpuKind.OlderAmd)]       // A10-5800K
+    [InlineData("AMD", 0x00630F01, 0x00, CpuKind.OlderAmd)]       // A10-7850K
+    [InlineData("AMD", 0x00660F01, 0x00, CpuKind.LateApu)]        // A10-9600P
+    [InlineData("AMD", 0x00670F00, 0x00, CpuKind.LateApu)]        // A6-9225
+    [InlineData("AMD", 0x00700F01, 0x00, CpuKind.OlderAmd)]       // Athlon 5350
+    [InlineData("AMD", 0x00100F43, 0x00, CpuKind.Unsupported)]    // Phenom II
+    [InlineData("Intel", 0x000206A7, 0x77, CpuKind.Intel)]        // Core i5-2500K
+    [InlineData("Intel", 0x000B0671, 0x4F, CpuKind.Intel)]        // Core i9-13900K
+    [InlineData("Intel", 0x000106E5, 0x07, CpuKind.Unsupported)]  // Core i7-870 has sensors only in its cores
+    [InlineData("Other", 0x000006F0, 0x7F, CpuKind.Unsupported)]
+    internal void Chooses_how_to_read_a_processor(string vendor, int signature, int thermal, CpuKind kind) =>
+        Assert.Equal(kind, Processor.KindOf(Enum.Parse<CpuVendor>(vendor, ignoreCase: true), signature, thermal));
 
     [Fact]
     public void Knows_the_processor_of_this_computer()
     {
         Assert.NotEqual("", Processor.Name);
-        Assert.True(Processor.IsAmd || !Processor.IsRyzen);
-        Assert.Equal(Processor.Name.StartsWith("AMD"), Processor.IsAmd);
+        Assert.Equal(Processor.Name.StartsWith("AMD"), Processor.Vendor == CpuVendor.Amd);
+        Assert.Equal(Processor.Name.Contains("Intel"), Processor.Vendor == CpuVendor.Intel);
+        if (Processor.Name.Contains("Ryzen") || Processor.Name.Contains("EPYC")) Assert.Equal(CpuKind.Ryzen, Processor.Kind);
     }
 }
