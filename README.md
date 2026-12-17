@@ -71,8 +71,8 @@ Not supported: liquid coolers that report their temperature only over USB, the m
 | Computer | What is inside | Result |
 |---|---|---|
 | **Desktop**<br>Windows 11 Pro 26H2 | AMD Ryzen 7 9800X3D<br>AMD Radeon RX 9070 XT<br>DDR5 memory, Samsung 990 PRO drive<br>ASRock X870 Steel Legend WiFi<br>Nuvoton NCT6686 sensor chip | Everything works |
-| **Notebook**<br>Windows 11 | Intel Core i9-14900HX<br>NVIDIA GeForce RTX 5070 Laptop<br>Intel UHD Graphics<br>32 GB memory, NVMe drive | CPU, GPU, RAM and the drive work |
-| **Notebook MSI GE72 2QF Apache Pro**<br>Windows 10 Pro 22H2 | Intel Core i7-5700HQ<br>NVIDIA GeForce GTX 970M<br>DDR3L memory | No problems reported |
+| **Notebook**<br>Windows 11 | Intel Core i9-14900HX<br>NVIDIA GeForce RTX 5070 Laptop<br>Intel UHD Graphics<br>32 GB memory, NVMe drive | Everything works |
+| **Notebook MSI GE72 2QF Apache Pro**<br>Windows 10 Pro 22H2 | Intel Core i7-5700HQ<br>NVIDIA GeForce GTX 970M<br>DDR3L memory | Everything works |
 
 Every change is also installed, run and removed on clean virtual computers with Windows Server 2025 and Windows Server 2022, the second one with the taskbar of Windows 10. They have no sensors.
 
