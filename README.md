@@ -5,9 +5,9 @@
 [![Tests](https://github.com/Codectra/CRG-Monitor/actions/workflows/tests.yml/badge.svg)](https://github.com/Codectra/CRG-Monitor/actions/workflows/tests.yml)
 [![Coverage](https://github.com/Codectra/CRG-Monitor/blob/badges/coverage.svg?raw=true)](https://github.com/Codectra/CRG-Monitor/actions/workflows/tests.yml)
 
-A small, light monitor for the Windows 11 taskbar. It shows the load and temperature of the CPU, GPU and RAM and the temperature of your drive right on the taskbar, next to the tray arrow, so you never have to open anything to see them.
+A small, light monitor for the taskbar of Windows 10 and 11. It shows the load and temperature of the CPU, GPU and RAM and the temperature of your drive right on the taskbar, next to the tray arrow, so you never have to open anything to see them.
 
-![The five looks, and the first one on a light taskbar](docs/images/looks.png)
+![Three of the looks with every graph type, in different colors](docs/images/graphs-and-colors.png)
 
 - **Light.** Two native programs without a framework to install. Together they use about 15 MB of private memory and less than 0.1 % of the processor.
 - **Any temperature you like.** Add motherboard sensors, NVMe drives or single memory modules, give them your own names and choose the temperature at which they turn red.
@@ -36,7 +36,7 @@ You can uninstall CRG Monitor in Windows Settings. The PawnIO driver stays, beca
 
 ## Using it
 
-<img src="docs/images/menu.png" alt="The menu" width="300" align="right">
+<img src="docs/images/menu.png" alt="The menu" width="250" align="right">
 
 Right-click the strip to open the menu.
 
@@ -45,9 +45,11 @@ Right-click the strip to open the menu.
 - **Add temperature:** lists every sensor that can be read right now with its current value. Pick one and name it. Most motherboards do not say what a sensor measures, so compare the value with what you expect, for example the water in your cooler.
 - **Red from:** the temperature at which an added sensor turns red.
 - **Width:** narrow leaves more room for icons on a small screen, wide has longer graphs. If the strip would take more than 40 % of the taskbar, it gets narrower by itself.
-- **Look, Graph type, Colors:** see the picture below.
+- **Look, Graph type, Colors:** the picture at the top has every graph type and color set, the one below has all five looks.
 
-![The graph types in different colors](docs/images/graphs-and-colors.png)
+<br clear="right">
+
+![The five looks, and the first one on a light taskbar](docs/images/looks.png)
 
 Settings are stored in `%LOCALAPPDATA%\CrgMonitor\settings.ini`.
 
