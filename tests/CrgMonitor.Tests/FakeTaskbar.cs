@@ -9,7 +9,9 @@ using CrgMonitor;
 /// </summary>
 internal sealed unsafe partial class FakeTaskbar : IDisposable
 {
-    public const string ClassName = "CrgMonitorTestTaskbar";
+    /// <summary>Different in every process, so that tests running at the same time do not find each other.</summary>
+    public static readonly string ClassName = "CrgMonitorTestTaskbar" + Environment.ProcessId;
+
     private const int Left = -20000, Top = -20000, Width = 3000, Height = 48;
 
     private readonly BlockingCollection<Action> _work = [];
