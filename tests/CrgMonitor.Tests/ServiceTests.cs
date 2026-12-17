@@ -340,8 +340,9 @@ public class ServiceTests
     public void Knows_the_processor_of_this_computer()
     {
         Assert.NotEqual("", Processor.Name);
-        Assert.Equal(Processor.Name.StartsWith("AMD"), Processor.Vendor == CpuVendor.Amd);
-        Assert.Equal(Processor.Name.Contains("Intel"), Processor.Vendor == CpuVendor.Intel);
+        // Some Xeons call themselves INTEL(R) XEON(R).
+        bool IsNamed(string maker) => Processor.Name.Contains(maker, StringComparison.OrdinalIgnoreCase);
+        Assert.True(IsNamed("AMD") == (Processor.Vendor == CpuVendor.Amd) && IsNamed("Intel") == (Processor.Vendor == CpuVendor.Intel), $"{Processor.Name}: {Processor.Vendor}");
         if (Processor.Name.Contains("Ryzen") || Processor.Name.Contains("EPYC")) Assert.Equal(CpuKind.Ryzen, Processor.Kind);
     }
 }
