@@ -54,7 +54,9 @@ A value that cannot be read is shown as `–`, never as an old or made-up number
 
 So far it has been tested only on one desktop with a Ryzen processor, a Radeon graphics card, DDR5 memory and an NCT6686 chip. Reports from other computers are welcome.
 
-Not supported: Windows 10, temperatures of Intel processors, and liquid coolers that report their temperature only over USB.
+Windows 10 (21H2 or newer) is only checked automatically, on a Windows Server with the same taskbar. Nobody has used CRG Monitor on it yet.
+
+Not supported: temperatures of Intel processors, and liquid coolers that report their temperature only over USB.
 
 ## How it works
 
