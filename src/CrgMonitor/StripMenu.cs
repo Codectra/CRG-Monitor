@@ -18,6 +18,7 @@ internal static class StripMenu
         AddChoices<StripStyle>(menu, texts.Look, MenuCommand.Style, texts.Name, settings.Style);
         // Two looks have no graph, or only a thin bar.
         AddChoices<GraphStyle>(menu, texts.GraphType, MenuCommand.Graph, texts.Name, settings.Graph, enabled: settings.Style is not (StripStyle.Big or StripStyle.Columns));
+        AddChoices<StripWidth>(menu, texts.Width, MenuCommand.Width, texts.Name, settings.Width);
         AddChoices<ColorTheme>(menu, texts.Colors, MenuCommand.Theme, texts.Name, settings.Theme);
         nint refresh = Native.CreatePopupMenu();
         foreach (int seconds in AppSettings.RefreshChoices)

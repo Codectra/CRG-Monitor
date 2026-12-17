@@ -55,8 +55,15 @@ public class DiskProbeTests
     [Fact]
     public void The_order_of_disks_does_not_depend_on_how_windows_numbers_them()
     {
-        (string, string, double?) first = ("A", "S1", 40), second = ("A", "S2", null), other = ("B", "S0", 50);
+        (string, string, double?, bool) first = ("A", "S1", 40, false), second = ("A", "S2", null, false), other = ("B", "S0", 50, false);
         Assert.Equal([("A", 40), ("A", null), ("B", 50)], DiskProbe.Order([other, second, first]));
         Assert.Equal([("A", 40), ("A", null), ("B", 50)], DiskProbe.Order([first, other, second]));
+    }
+
+    [Fact]
+    public void The_disk_with_windows_is_the_first_one()
+    {
+        Assert.Equal([("B", 50), ("A", 40), ("C", 30)], DiskProbe.Order([("C", "", 30, false), ("A", "", 40, false), ("B", "", 50, true)]));
+        Assert.InRange(DiskProbe.SystemDisk(), 0, 100);
     }
 }

@@ -26,6 +26,11 @@ function Start-Setup([string] $Program, [string[]] $Arguments) {
     if ($process.ExitCode -ne 0) { $script:failed = $true }
 }
 
+# Soon after the very first start the strip saves its settings by itself. An earlier change of the file would be lost.
+function Wait-FirstSettings {
+    Confirm-That 'the strip has saved its first settings' { (Test-Path "$data\settings.ini") -and (Get-Content "$data\settings.ini") -contains 'diskoffered=on' }
+}
+
 # The service writes the time into its shared memory once a second.
 function Test-Publishing {
     try { $memory = [IO.MemoryMappedFiles.MemoryMappedFile]::OpenExisting('Global\CrgMonitorCpuTemp', 'Read') } catch { return $false }

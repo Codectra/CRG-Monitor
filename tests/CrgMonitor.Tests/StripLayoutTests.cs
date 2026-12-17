@@ -8,9 +8,9 @@ public class StripLayoutTests
     private static StripPlan Build(AppSettings settings, double scale = 1, int height = 48, int available = Unlimited, bool ramTemperature = false) =>
         StripLayout.Build(settings, ramTemperature, scale, height, available, Measure);
 
-    private static AppSettings With(StripStyle style, DisplayMode mode = DisplayMode.Both, bool temperatures = true, string name = "H₂O")
+    private static AppSettings With(StripStyle style, DisplayMode mode = DisplayMode.Both, bool temperatures = true, string name = "H₂O", StripWidth width = StripWidth.Normal)
     {
-        var settings = new AppSettings { Style = style, ShowTemperatures = temperatures };
+        var settings = new AppSettings { Style = style, ShowTemperatures = temperatures, Width = width };
         settings.Add(Added, name);
         foreach (var entry in settings.Entries.ToArray()) settings.Update(entry with { Mode = mode });
         return settings;
@@ -26,6 +26,8 @@ public class StripLayoutTests
 
     private static bool Overlap(TextBox a, TextBox b) =>
         a.X < b.X + b.Width && b.X < a.X + a.Width && a.Y < b.Y + b.Height && b.Y < a.Y + a.Height;
+
+    private static readonly StripWidth[] Widths = Enum.GetValues<StripWidth>();
 
     public static TheoryData<StripStyle, DisplayMode, bool, bool, double, int> EveryCombination()
     {
@@ -43,7 +45,11 @@ public class StripLayoutTests
     [MemberData(nameof(EveryCombination))]
     public void Nothing_leaves_its_place_or_overlaps(StripStyle style, DisplayMode mode, bool temperatures, bool ramTemperature, double scale, int height)
     {
-        var plan = Build(With(style, mode, temperatures), scale, height, ramTemperature: ramTemperature);
+        foreach (var width in Widths) NothingOverlaps(Build(With(style, mode, temperatures, width: width), scale, height, ramTemperature: ramTemperature), height);
+    }
+
+    private static void NothingOverlaps(StripPlan plan, int height)
+    {
         Assert.Equal(4, plan.Items.Length);
         int previousEnd = 0;
         foreach (var item in plan.Items)
@@ -71,7 +77,7 @@ public class StripLayoutTests
     public void Shows_exactly_what_was_chosen(StripStyle style, DisplayMode mode, bool temperatures, bool ramTemperature, double scale, int height)
     {
         bool numbersOnly = style == StripStyle.Columns;
-        foreach (var item in Build(With(style, mode, temperatures), scale, height, ramTemperature: ramTemperature).Items)
+        foreach (var item in Widths.SelectMany(width => Build(With(style, mode, temperatures, width: width), scale, height, ramTemperature: ramTemperature).Items))
         {
             Assert.True(Has(item, TextRole.Label));
             Assert.Equal(!numbersOnly && mode != DisplayMode.Number, item.Graph is not null);
@@ -103,7 +109,7 @@ public class StripLayoutTests
     [Fact]
     public void In_the_line_style_the_text_row_and_the_graph_are_equally_wide()
     {
-        foreach (var item in Build(With(StripStyle.Line)).Items)
+        foreach (var item in Build(With(StripStyle.Line)).Items.Concat(Build(With(StripStyle.Line, width: StripWidth.Wide)).Items))
         {
             Assert.Equal(item.X, item.Graph!.Value.X);
             Assert.Equal(item.Width, item.Graph.Value.Width);
@@ -113,16 +119,41 @@ public class StripLayoutTests
     }
 
     [Theory]
+    [MemberData(nameof(Styles))]
+    public void Every_style_can_be_narrower_and_wider(StripStyle style)
+    {
+        var widths = Widths.Select(width => Build(With(style, width: width)).Width).ToArray();
+        Assert.True(widths[0] < widths[1] && widths[1] < widths[2], string.Join(", ", widths));
+    }
+
+    [Fact]
+    public void The_narrow_line_style_puts_the_temperature_next_to_the_graph()
+    {
+        StripPlan normal = Build(With(StripStyle.Line)), narrow = Build(With(StripStyle.Line, width: StripWidth.Narrow));
+        Assert.True(narrow.Width < normal.Width * 0.8, $"{normal.Width} -> {narrow.Width}");
+        var cpu = narrow.Items[0];
+        TextBox percent = cpu.Texts.Single(t => t.Role == TextRole.Percent), temperature = cpu.Texts.Single(t => t.Role == TextRole.Temperature);
+        Assert.Equal(cpu.X + cpu.Width, percent.X + percent.Width);
+        Assert.Equal(cpu.X + cpu.Width, temperature.X + temperature.Width);
+        Assert.Equal((cpu.Graph!.Value.Y, cpu.Graph.Value.Height), (temperature.Y, temperature.Height));
+        Assert.True(cpu.Graph.Value.Width >= 20, $"{cpu.Graph}");
+        // Without a temperature the graph gets the whole width.
+        Assert.Equal(narrow.Items[2].Width, narrow.Items[2].Graph!.Value.Width);
+    }
+
+    [Theory]
     [InlineData(StripStyle.Line)]
     [InlineData(StripStyle.Big)]
     [InlineData(StripStyle.Overlay)]
     [InlineData(StripStyle.Vertical)]
-    public void Tight_space_falls_back_to_the_narrowest_style(StripStyle style)
+    public void Tight_space_makes_the_strip_narrower_and_then_leaves_only_numbers(StripStyle style)
     {
-        int full = Build(With(style)).Width, narrow = Build(With(StripStyle.Columns)).Width;
-        Assert.True(narrow < full);
-        Assert.Equal(full, Build(With(style), available: full).Width);
-        Assert.Equal(narrow, Build(With(style), available: full - 1).Width);
+        var widths = Widths.Select(width => Build(With(style, width: width)).Width).ToArray();
+        int numbers = Build(With(StripStyle.Columns, width: StripWidth.Narrow)).Width;
+        Assert.True(numbers < widths[0]);
+        int Fit(int available) => Build(With(style, width: StripWidth.Wide), available: available).Width;
+        Assert.Equal([widths[2], widths[1], widths[1], widths[0], widths[0], numbers],
+            new[] { Fit(widths[2]), Fit(widths[2] - 1), Fit(widths[1]), Fit(widths[1] - 1), Fit(widths[0]), Fit(widths[0] - 1) });
     }
 
     [Fact]
@@ -142,7 +173,7 @@ public class StripLayoutTests
     [MemberData(nameof(Styles))]
     public void Label_with_its_colon_fits_into_its_box(StripStyle style)
     {
-        foreach (var item in Build(With(style, DisplayMode.Both, true)).Items)
+        foreach (var item in Widths.SelectMany(width => Build(With(style, width: width)).Items))
         {
             var label = item.Texts.Single(t => t.Role == TextRole.Label);
             Assert.Equal(item.Entry.Label, item.Label);

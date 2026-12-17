@@ -31,6 +31,7 @@ Write-Host "== Installing $old"
 Start-Setup $setup '/LANG=sk', '/TASKS='
 Confirm-That 'the old version runs' { (Get-Process CrgMonitor -ErrorAction SilentlyContinue) -and (Get-InstalledVersion) -like "$old*" }
 $before = (Get-Process CrgMonitor).Id
+Wait-FirstSettings
 # Somebody who did not install it, has their own settings, does not want it to start with Windows and has no PawnIO.
 (Get-Content "$data\settings.ini") -replace '^language=.*', 'language=zh' -notmatch '^firstrundone' | Set-Content "$data\settings.ini"
 Remove-ItemProperty $run CrgMonitor

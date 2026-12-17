@@ -159,12 +159,43 @@ public class AppSettingsTests
             Assert.Equal(theme, AppSettings.Parse(new AppSettings { Theme = theme }.Serialize()).Theme);
         foreach (var graph in Enum.GetValues<GraphStyle>())
             Assert.Equal(graph, AppSettings.Parse(new AppSettings { Graph = graph }.Serialize()).Graph);
+        foreach (var width in Enum.GetValues<StripWidth>())
+            Assert.Equal(width, AppSettings.Parse(new AppSettings { Width = width }.Serialize()).Width);
 
-        foreach (var s in new[] { new AppSettings(), AppSettings.Parse("colors=7\ngraph=pie") })
+        foreach (var s in new[] { new AppSettings(), AppSettings.Parse("colors=7\ngraph=pie\nwidth=0") })
         {
+            Assert.Equal(StripWidth.Normal, s.Width);
             Assert.Equal(ColorTheme.Aurora, s.Theme);
             Assert.Equal(GraphStyle.AreaLine, s.Graph);
         }
+    }
+
+    private static readonly SensorReading[] WithDisks = [new("temp:cpu", 50), new("board:1", 30), new("disk:Windows", 40), new("disk:Games", 35)];
+
+    [Fact]
+    public void The_first_start_adds_the_first_disk_and_a_removed_one_stays_away()
+    {
+        var s = new AppSettings();
+        Assert.True(s.OfferDisk(WithDisks));
+        Assert.Equal(["cpu", "gpu", "ram", "disk:Windows"], s.Entries.Select(entry => entry.Id));
+        Assert.Equal(("SSD", 80), (s.Entries[3].Title, s.Entries[3].Limit));
+        Assert.False(s.OfferDisk(WithDisks));
+        s.Remove("disk:Windows");
+        s = AppSettings.Parse(s.Serialize());
+        Assert.False(s.OfferDisk(WithDisks));
+        Assert.Equal(3, s.Entries.Count);
+    }
+
+    [Fact]
+    public void No_disk_is_added_next_to_one_that_the_user_has_chosen_or_later()
+    {
+        var s = AppSettings.Parse("item=disk:Games;on;both;80;3;Hry");
+        Assert.True(s.OfferDisk(WithDisks));
+        Assert.Equal(["disk:Games", "cpu", "gpu", "ram"], s.Entries.Select(entry => entry.Id));
+        s = new();
+        Assert.True(s.OfferDisk([new("temp:cpu", 50)]));
+        Assert.False(s.OfferDisk(WithDisks));
+        Assert.Equal(3, s.Entries.Count);
     }
 
     [Fact]

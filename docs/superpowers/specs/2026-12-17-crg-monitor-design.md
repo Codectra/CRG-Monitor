@@ -20,6 +20,7 @@ Používateľ si v menu Vzhľad vyberie jedno z piatich rozložení. Predvolené
 K tomu sa v menu nezávisle volí typ grafu a sada farieb:
 
 - **Typ grafu:** Plocha s čiarou (predvolený), Plocha, Čiara, Stĺpce, Kocky. Neplatí pre Veľké percentá a Iba čísla.
+- **Šírka:** Úzka, Normálna (predvolená), Široká. Platí pre každý vzhľad. Pri Texte nad grafom určuje šírku text, preto sa v Úzkej teplota presunie z prvého riadka vedľa grafu a pásik sa zúži asi o štvrtinu.
 - **Farby:** Polárna žiara (predvolená), Pôvodné, Neón, Západ slnka, Ľad. Každá sada má odtiene pre tmavý aj svetlý panel s kontrastom aspoň 4,5.
 - **Farba teploty:** plynulo prechádza z modrej cez zelenú a žltú do červenej. Nenastavuje sa, možnosť s tromi stupňami používateľ zrušil.
 
@@ -95,6 +96,7 @@ Doplnené na žiadosť používateľa (17. 12. 2026): teplota RAM.
 Doplnené na žiadosť používateľa (17. 12. 2026): vlastné teploty. Pôvodne išlo len o teplotu vody, projekt sa však má zdieľať na GitHube, preto si každý vyberie a pomenuje, čo chce.
 
 - V menu **Pridať teplotu** sú všetky snímače, ktoré sa práve dajú prečítať, s aktuálnou hodnotou: CPU, GPU, RAM (najteplejší modul aj jednotlivé moduly), 11 snímačov dosky a disky NVMe.
+- Pri prvom meraní sa na pásik sám pridá disk NVMe s Windows ako SSD. Keď ho používateľ odstráni, už sa nevráti.
 - Po výbere sa okienko spýta na názov, najviac 12 znakov. Teplota sa hneď ukáže na pásiku s číslom a grafom. Každý snímač tam môže byť raz, pridaných teplôt môže byť najviac 8.
 - Pridaná teplota nemá vyťaženie, hlavným číslom je teplota. Graf ide od 20 °C po hranicu červenej. Farbu dostane zo sady farieb tak, aby sa čo najmenej opakovala.
 - Snímače dosky sa čítajú z čipu Nuvoton NCT6683, NCT6686 alebo NCT6687 cez modul PawnIO `LpcIO`, raz za 2 sekundy, pod zámkom, ktorý používa aj FanControl. Čip povie len to, ako je snímač pripojený (napríklad Thermistor 16 alebo CPU (AMD TSI)), nie čo meria, preto si ho používateľ pomenuje sám. Vstupy, ktoré čip neoznačí ako teplotu, sa neponúkajú, môže v nich byť napätie. Ak čip neoznačí nič, ponúkne sa všetkých 11.
@@ -142,7 +144,7 @@ Jeden stolový počítač s procesorom AMD Ryzen, grafikou Radeon, pamäťami DD
 - Zobrazuje sa grafika s najväčšou vlastnou pamäťou. Na inú sa prepne, len ak je vyťažená aspoň o 10 percentuálnych bodov viac, aby hodnoty v pokoji nepreskakovali medzi grafikami.
 - Ak teplota nie je dostupná, zobrazí sa `–`. Nikdy sa neukáže stará alebo vymyslená hodnota.
 - Ak používateľ vypne všetko, ostane malý bod, cez ktorý sa dá otvoriť menu.
-- Ak sa vybraný vzhľad na panel nezmestí, použije sa najužší, Iba čísla.
+- Ak by pásik zabral viac ako 40 % panela, najprv sa sám zúži a až potom sa použije najužší vzhľad, Iba čísla.
 - Po reštarte Prieskumníka sa pásik sám vráti.
 - Po spánku a hibernácii sa zdroje hodnôt otvoria nanovo. Chyba jedného snímača nesmie zhodiť pásik.
 - Ak služba na teploty spadne, Windows ju znova spustí a pásik medzitým beží ďalej.

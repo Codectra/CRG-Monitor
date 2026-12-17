@@ -77,8 +77,10 @@ public static class SensorId
 
     public static string Disk(string model) => DiskPrefix + model.Replace(';', ' ').Trim();
 
+    public static bool IsDisk(string id) => id.Length > DiskPrefix.Length && id.StartsWith(DiskPrefix, StringComparison.Ordinal);
+
     public static bool IsKnown(string id) =>
-        id is Cpu or Gpu or Ram || NumberOf(id, SlotPrefix, RamSensors.SlotCount) || NumberOf(id, BoardPrefix, BoardSensors.Count) || id.Length > DiskPrefix.Length && id.StartsWith(DiskPrefix, StringComparison.Ordinal);
+        id is Cpu or Gpu or Ram || NumberOf(id, SlotPrefix, RamSensors.SlotCount) || NumberOf(id, BoardPrefix, BoardSensors.Count) || IsDisk(id);
 
     /// <summary>What the menu calls a sensor.</summary>
     /// <param name="motherboard">The word for a motherboard in the language of the menu.</param>
@@ -93,14 +95,14 @@ public static class SensorId
     };
 
     /// <summary>A short name to start with, until the user enters a better one.</summary>
-    public static string DefaultName(string id) => id.StartsWith(DiskPrefix, StringComparison.Ordinal) ? "SSD" : Title(id, "MB");
+    public static string DefaultName(string id) => IsDisk(id) ? "SSD" : Title(id, "MB");
 
     /// <summary>From how many °C a sensor of this kind is usually red.</summary>
     public static int DefaultLimit(string id) => id switch
     {
         Cpu => 90,
         Gpu => 80,
-        _ => id.StartsWith(DiskPrefix, StringComparison.Ordinal) ? 80 : 70,
+        _ => IsDisk(id) ? 80 : 70,
     };
 
     /// <summary>Everything that can be read right now, in the order in which the menu offers it.</summary>

@@ -17,6 +17,7 @@ Confirm-That 'PawnIO is installed' { Test-Path $pawnIo }
 
 Write-Host '== Installation over a running program'
 $before = (Get-Process CrgMonitor).Id
+Wait-FirstSettings
 (Get-Content "$data\settings.ini") -replace '^style=.*', 'style=columns' | Set-Content "$data\settings.ini"
 Start-Setup $setup '/LANG=en', '/LOG=artifacts\reinstall.log'
 Confirm-Works

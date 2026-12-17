@@ -24,10 +24,29 @@ public class MenuTextsTests
         AllDifferent(Enum.GetValues<StripStyle>().Select(t.Name));
         AllDifferent(Enum.GetValues<GraphStyle>().Select(t.Name));
         AllDifferent(Enum.GetValues<ColorTheme>().Select(t.Name));
+        AllDifferent(Enum.GetValues<StripWidth>().Select(t.Name));
         AllDifferent([t.Show, t.Number, t.Graph, t.NumberAndGraph, t.MoveLeft, t.MoveRight, t.Rename, t.Remove, t.RedFrom]);
-        AllDifferent([t.Temperatures, t.AddTemperature, t.Look, t.GraphType, t.Colors, t.Refresh, t.Autostart, t.LanguageMenu, t.CheckForUpdates, t.UpdateTo, t.Exit]);
+        AllDifferent([t.Temperatures, t.AddTemperature, t.Look, t.GraphType, t.Width, t.Colors, t.Refresh, t.Autostart, t.LanguageMenu, t.CheckForUpdates, t.UpdateTo, t.Exit]);
         Assert.Contains("{0}", t.UpdateTo);
     }
+
+    /// <summary>All texts are strings in a row, so a swapped line would compile.</summary>
+    [Fact]
+    public void Texts_are_in_their_places()
+    {
+        var t = MenuTexts.For(Language.English);
+        Assert.Equal(["Look", "Graph type", "Width", "Colors", "Refresh interval", "Check for updates", "Exit"], new[] { t.Look, t.GraphType, t.Width, t.Colors, t.Refresh, t.CheckForUpdates, t.Exit });
+        t = MenuTexts.For(Language.Slovak);
+        Assert.Equal(["Vzhľad", "Typ grafu", "Šírka", "Farby", "Obnovovanie", "Kontrolovať aktualizácie", "Ukončiť"], new[] { t.Look, t.GraphType, t.Width, t.Colors, t.Refresh, t.CheckForUpdates, t.Exit });
+        Assert.All(Enum.GetValues<Language>(), language => Assert.Equal(StripWidthWords[language], MenuTexts.For(language).Name(StripWidth.Narrow)));
+    }
+
+    private static readonly Dictionary<Language, string> StripWidthWords = new()
+    {
+        [Language.English] = "Narrow", [Language.Slovak] = "Úzka", [Language.Czech] = "Úzká", [Language.Polish] = "Wąska", [Language.Hungarian] = "Keskeny",
+        [Language.German] = "Schmal", [Language.Ukrainian] = "Вузька", [Language.Spanish] = "Estrecha", [Language.French] = "Étroite", [Language.Italian] = "Stretta",
+        [Language.Portuguese] = "Estreita", [Language.Russian] = "Узкая", [Language.Chinese] = "窄", [Language.Japanese] = "狭い",
+    };
 
     [Theory]
     [MemberData(nameof(Languages))]
@@ -52,6 +71,7 @@ public class MenuTextsTests
             Assert.NotEqual(english.Exit, texts.Exit);
             Assert.NotEqual(english.Temperatures, texts.Temperatures);
             Assert.NotEqual(english.Autostart, texts.Autostart);
+            Assert.NotEqual(english.Width, texts.Width);
             Assert.NotEqual(english.CheckForUpdates, texts.CheckForUpdates);
             Assert.NotEqual(english.UpdateTo, texts.UpdateTo);
             Assert.NotEqual(english.UpdateFailed, texts.UpdateFailed);

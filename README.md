@@ -5,13 +5,13 @@
 [![Tests](https://github.com/Codectra/CRG-Monitor/actions/workflows/tests.yml/badge.svg)](https://github.com/Codectra/CRG-Monitor/actions/workflows/tests.yml)
 [![Coverage](https://github.com/Codectra/CRG-Monitor/blob/badges/coverage.svg?raw=true)](https://github.com/Codectra/CRG-Monitor/actions/workflows/tests.yml)
 
-A small, light monitor for the Windows 11 taskbar. It shows the load and temperature of the CPU, GPU and RAM right on the taskbar, next to the tray arrow, so you never have to open anything to see them.
+A small, light monitor for the Windows 11 taskbar. It shows the load and temperature of the CPU, GPU and RAM and the temperature of your drive right on the taskbar, next to the tray arrow, so you never have to open anything to see them.
 
 ![The five looks, and the first one on a light taskbar](docs/images/looks.png)
 
 - **Light.** Two native programs without a framework to install. Together they use about 15 MB of private memory and less than 0.1 % of the processor.
 - **Any temperature you like.** Add motherboard sensors, NVMe drives or single memory modules, give them your own names and choose the temperature at which they turn red.
-- **Your look.** Five layouts, five graph types and five color sets, for dark and light taskbars.
+- **Your look.** Five layouts in three widths, five graph types and five color sets, for dark and light taskbars.
 - **14 languages.** English by default, the others are in the menu.
 - **Updates with one click.** The strip tells you about a new version. Nothing pops up and nothing is installed by itself.
 - **No telemetry.** The app connects to the internet only to ask GitHub for the newest version and to download it when you click. It sends nothing about you or your computer, and you can turn it off.
@@ -41,9 +41,10 @@ You can uninstall CRG Monitor in Windows Settings. The PawnIO driver stays, beca
 Right-click the strip to open the menu.
 
 - **Order:** drag an item by the dots on its left.
-- **What to show:** each item can show a number, a graph or both, or be hidden.
+- **What to show:** each item can show a number, a graph or both, or be hidden. The NVMe drive with Windows is there from the first start, you can also remove it.
 - **Add temperature:** lists every sensor that can be read right now with its current value. Pick one and name it. Most motherboards do not say what a sensor measures, so compare the value with what you expect, for example the water in your cooler.
 - **Red from:** the temperature at which an added sensor turns red.
+- **Width:** narrow leaves more room for icons on a small screen, wide has longer graphs. If the strip would take more than 40 % of the taskbar, it gets narrower by itself.
 - **Look, Graph type, Colors:** see the picture below.
 
 ![The graph types in different colors](docs/images/graphs-and-colors.png)
@@ -70,10 +71,12 @@ Not supported: liquid coolers that report their temperature only over USB, the m
 | Computer | Windows | Processor | Graphics card | Memory | Motherboard chip | Drive | Result |
 |---|---|---|---|---|---|---|---|
 | Desktop, ASRock X870 Steel Legend WiFi | 11 Pro 26H2 | AMD Ryzen 7 9800X3D | AMD Radeon RX 9070 XT | DDR5 | Nuvoton NCT6686 | Samsung 990 PRO | everything works |
+| Notebook | 11 | Intel Core i9-14900HX | NVIDIA GeForce RTX 5070 Laptop and Intel UHD Graphics | 32 GB | not checked | NVMe | CPU, GPU, RAM and the drive work |
+| Notebook, MSI GE72 2QF | 10 Pro 22H2 | Intel Core i7-5700HQ | not noted | not noted | not noted | not noted | tried, the values are not noted yet |
 | GitHub Actions, virtual | Server 2025 | – | – | – | – | – | installing, running and removing works, there are no sensors |
 | GitHub Actions, virtual | Server 2022, the same taskbar as Windows 10 | – | – | – | – | – | installing, running and removing works, there are no sensors |
 
-**Not tried on a real computer yet:** Windows 10, Intel processors and AMD processors before Ryzen, NVIDIA and Intel graphics, DDR4 and DDR3, DDR5 on Intel boards, all other motherboard chips, and notebooks. Reading these processors, memory modules and chips follows what the Linux drivers and LibreHardwareMonitor know about them, and is tested only with pretend hardware.
+**Not tried on a real computer yet:** Intel processors of other generations than the 5th and the 14th, AMD processors before Ryzen, computers with only Intel graphics, DDR4 and DDR3, and all other motherboard chips. Reading these processors, memory modules and chips follows what the Linux drivers and LibreHardwareMonitor know about them, and is tested only with pretend hardware.
 
 If you have such a computer, please [tell us](../../issues) how it went, also when everything works. This prints what the service can read, run it in PowerShell as administrator:
 

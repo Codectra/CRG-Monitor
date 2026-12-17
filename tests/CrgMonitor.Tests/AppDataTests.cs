@@ -20,14 +20,24 @@ public class AppDataTests
     }
 
     [Fact]
-    public async Task Settings_locked_for_a_moment_are_not_replaced_by_defaults()
+    public void Settings_locked_for_a_moment_are_not_replaced_by_defaults()
     {
         SettingsStore.Save(new() { Style = StripStyle.Columns });
-        var file = new FileStream(TestSetup.Settings, FileMode.Open, FileAccess.ReadWrite, FileShare.None); // a backup or an antivirus
-        var load = Task.Run(SettingsStore.Load);
-        await Task.Delay(400);
-        file.Dispose();
-        Assert.Equal(StripStyle.Columns, (await load).Style);
+        using var file = new FileStream(TestSetup.Settings, FileMode.Open, FileAccess.ReadWrite, FileShare.None); // a backup or an antivirus
+        int waits = 0;
+        var settings = SettingsStore.Load(() => { if (++waits == 5) file.Dispose(); });
+        Assert.Equal((StripStyle.Columns, 5), (settings.Style, waits));
+    }
+
+    [Fact]
+    public void Settings_locked_for_long_are_not_overwritten_by_the_first_start()
+    {
+        SettingsStore.Save(new() { Style = StripStyle.Columns });
+        using var file = new FileStream(TestSetup.Settings, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        var settings = SettingsStore.Load(() => { });
+        Assert.Equal(StripStyle.Line, settings.Style);
+        Assert.True(settings.FirstRunDone);
+        Assert.False(settings.OfferDisk([new("disk:A", 40)]));
     }
 
     [Fact]

@@ -10,28 +10,42 @@ internal sealed unsafe class DiskProbe
 {
     private const long ReadEveryMs = 10_000;
     private const int MaxDisks = 16, BufferSize = 1024;
-    private const uint ShareReadWrite = 3, OpenExisting = 3, QueryProperty = 0x2D1400;
+    private const uint ShareReadWrite = 3, OpenExisting = 3, QueryProperty = 0x2D1400, GetDeviceNumber = 0x2D1080;
     private const int DeviceProperty = 0, TemperatureProperty = 52, NvmeBus = 17;
     // Offsets in STORAGE_DEVICE_DESCRIPTOR and STORAGE_TEMPERATURE_DATA_DESCRIPTOR.
     private const int ModelOffset = 16, SerialOffset = 24, BusOffset = 28, SensorCount = 12, FirstTemperature = 26;
 
+    private readonly int _system = SystemDisk();
     private long _nextRead = long.MinValue;
 
+    /// <summary>The disk with Windows is the first one.</summary>
     public IReadOnlyList<(string Model, double? Celsius)> Last { get; private set; } = [];
 
     public void Update(long nowMs)
     {
         if (nowMs < _nextRead) return;
         _nextRead = nowMs + ReadEveryMs;
-        var disks = new List<(string, string, double?)>();
+        var disks = new List<(string, string, double?, bool)>();
         for (int number = 0; number < MaxDisks; number++)
-            if (Read(number) is { } disk) disks.Add(disk);
+            if (Read(number) is var (model, serial, celsius)) disks.Add((model, serial, celsius, number == _system));
         Last = Order(disks);
     }
 
     /// <summary>Windows can number the disks differently after every start. Two disks of the same model must not swap their names.</summary>
-    internal static (string Model, double? Celsius)[] Order(IEnumerable<(string Model, string Serial, double? Celsius)> disks) =>
-        disks.OrderBy(disk => disk.Model, StringComparer.Ordinal).ThenBy(disk => disk.Serial, StringComparer.Ordinal).Select(disk => (disk.Model, disk.Celsius)).ToArray();
+    internal static (string Model, double? Celsius)[] Order(IEnumerable<(string Model, string Serial, double? Celsius, bool HasWindows)> disks) =>
+        disks.OrderByDescending(disk => disk.HasWindows).ThenBy(disk => disk.Model, StringComparer.Ordinal).ThenBy(disk => disk.Serial, StringComparer.Ordinal)
+            .Select(disk => (disk.Model, disk.Celsius)).ToArray();
+
+    /// <summary>The number of the disk with Windows, or -1 when it is not on a single disk.</summary>
+    internal static int SystemDisk()
+    {
+        nint volume = Native.CreateFileW($@"\\.\{Environment.SystemDirectory[..2]}", 0, ShareReadWrite, 0, OpenExisting, 0, 0);
+        if (volume == -1) return -1;
+        int* answer = stackalloc int[3]; // kind of device, number, partition
+        bool known = Native.DeviceIoControl(volume, GetDeviceNumber, null, 0, answer, 3 * sizeof(int), out _, 0);
+        Native.CloseHandle(volume);
+        return known ? answer[1] : -1;
+    }
 
     private static (string, string, double?)? Read(int number)
     {

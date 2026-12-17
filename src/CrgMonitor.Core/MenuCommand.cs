@@ -8,7 +8,7 @@ public static class MenuCommand
 {
     public const int Temperatures = 1, Autostart = 2, Exit = 3, CheckForUpdates = 4, Update = 5, Version = 6;
     /// <summary>The first number of each group.</summary>
-    public const int Refresh = 10, Style = 20, Theme = 30, Graph = 40, Language = 60, Add = 500;
+    public const int Refresh = 10, Style = 20, Theme = 30, Graph = 40, Width = 50, Language = 60, Add = 500;
     /// <summary>What can be done with an item of the strip, for use with <see cref="Entry"/>.</summary>
     public const int Show = 0, Mode = 1, Left = 4, Right = 5, Rename = 6, Remove = 7, Limit = 10;
 
@@ -43,7 +43,10 @@ public static class MenuCommand
             case >= Language and < Add when Choose<Language>(command - Language, out var language):
                 settings.Language = language;
                 return true;
-            case >= Graph and < Language when Choose<GraphStyle>(command - Graph, out var graph):
+            case >= Width and < Language when Choose<StripWidth>(command - Width, out var width):
+                settings.Width = width;
+                return true;
+            case >= Graph and < Width when Choose<GraphStyle>(command - Graph, out var graph):
                 settings.Graph = graph;
                 return true;
             case >= Theme and < Graph when Choose<ColorTheme>(command - Theme, out var theme):
