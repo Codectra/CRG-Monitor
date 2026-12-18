@@ -23,8 +23,10 @@ public static class PcReport
     {
         var lines = new List<string> { "CRG Monitor " + facts.AppVersion };
         lines.Add(facts.Windows + facts.Machine.IsNotebook switch { true => ", notebook", false => ", desktop", null => "" });
-        if (Join(facts.Machine.Maker, facts.Machine.Model) is { } computer) lines.Add("Computer: " + computer);
-        if (Join(facts.Machine.BoardMaker, facts.Machine.BoardModel) is { } board) lines.Add("Board: " + board);
+        string? computer = Join(facts.Machine.Maker, facts.Machine.Model), board = Join(facts.Machine.BoardMaker, facts.Machine.BoardModel);
+        // Some boards fill in the computer too, with their own name.
+        if (computer is not null && computer != board) lines.Add("Computer: " + computer);
+        if (board is not null) lines.Add("Board: " + board);
 
         lines.Add("CPU: " + (facts.Cpu ?? "unknown") + Temperature(facts, SensorId.Cpu, "CPU"));
 

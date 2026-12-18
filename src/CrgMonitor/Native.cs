@@ -327,6 +327,9 @@ internal static unsafe partial class Native
     [LibraryImport("kernel32")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool GlobalMemoryStatusEx(ref MemoryStatusEx status);
+    /// <summary>With a null buffer returns the size the table needs.</summary>
+    [LibraryImport("kernel32")]
+    public static partial uint GetSystemFirmwareTable(uint provider, uint tableId, byte* buffer, uint size);
     [LibraryImport("kernel32", StringMarshalling = StringMarshalling.Utf16)]
     public static partial nint OpenFileMappingW(uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, string name);
     [LibraryImport("kernel32")]

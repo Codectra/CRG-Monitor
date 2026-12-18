@@ -64,6 +64,32 @@ internal sealed unsafe class GpuProbe : IDisposable
         return (_loads[shown], ReadTemperature(_adapters[shown]));
     }
 
+    /// <summary>Names of the real graphics, first the one with the most memory of its own, as Discover picks the primary one.</summary>
+    public static string[] Names()
+    {
+        const int letters = 260; // the name is the first of four strings of this length
+        var found = new List<(string Name, ulong Memory)>();
+        byte* statistics = stackalloc byte[StatisticsSize];
+        char* name = stackalloc char[4 * letters];
+        foreach (var info in Enumerate())
+        {
+            bool real = Query(info.Handle, QueryRegistryInfo, name, 4 * letters * sizeof(char))
+                && QueryStatistics(statistics, StatisticsAdapter, info.LuidLow, info.LuidHigh, 0)
+                && *(int*)(statistics + ResultOffset + 4) is > 0 and <= MaxNodes;
+            if (real)
+            {
+                var size = new D3dSegmentSize();
+                Query(info.Handle, QuerySegmentSize, &size, sizeof(D3dSegmentSize));
+                var text = new ReadOnlySpan<char>(name, letters);
+                int end = text.IndexOf('\0');
+                string adapter = text[..(end < 0 ? letters : end)].Trim().ToString();
+                if (adapter.Length > 0) found.Add((adapter, size.DedicatedVideo));
+            }
+            Native.D3DKMTCloseAdapter(info.Handle);
+        }
+        return found.OrderByDescending(gpu => gpu.Memory).Select(gpu => gpu.Name).Distinct().ToArray();
+    }
+
     private bool AdaptersChanged()
     {
         _nextRecheck = Environment.TickCount64 + RecheckMs;

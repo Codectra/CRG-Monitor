@@ -93,6 +93,15 @@ public class PcReportTests
     }
 
     [Fact]
+    public void A_computer_that_is_only_its_board_is_named_once()
+    {
+        var facts = Desktop() with { Machine = Desktop().Machine with { Maker = "ASRock", Model = "X870 Steel Legend WiFi" } };
+
+        Assert.DoesNotContain(Lines(facts), line => line.StartsWith("Computer: ", StringComparison.Ordinal));
+        Assert.Contains("Board: ASRock X870 Steel Legend WiFi", Lines(facts));
+    }
+
+    [Fact]
     public void Known_chips_have_a_name()
     {
         Assert.Equal("Nuvoton NCT6686", PcReport.ChipName(0xD441));
