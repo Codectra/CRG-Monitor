@@ -50,19 +50,24 @@ Confirm-That 'there is no error in the log' { -not (Test-Path "$data\error.log")
 if (Test-Path "$data\error.log") { Get-Content "$data\error.log" }
 
 Write-Host '== Removal together with PawnIO'
-Start-Setup "$folder\unins000.exe" '/REMOVEPAWNIO'
+Start-Setup "$folder\unins000.exe" '/REMOVEPAWNIO', "/LOG=$PWD\artifacts\uninstall.log"
 Confirm-That 'the strip has ended' { -not (Get-Process CrgMonitor -ErrorAction SilentlyContinue) }
 Confirm-That 'the service is gone' { -not (Get-Service CrgMonitorTemp -ErrorAction SilentlyContinue) }
 Confirm-That 'the files are gone' { -not (Test-Path $folder) }
 Confirm-That 'the settings are gone' { -not (Test-Path $data) }
 Confirm-That 'nothing starts with Windows' { -not (Get-ItemProperty $run).CrgMonitor }
 Confirm-That 'PawnIO is removed when asked' { -not (Test-Path $pawnIo) }
+if (Test-Path $pawnIo) {
+    Get-Content artifacts\uninstall.log | Select-String 'PawnIO|rror|Parameter|Command line' | Out-Host
+    Get-ChildItem (Split-Path $pawnIo) | Out-Host
+    sc.exe query PawnIO | Out-Host
+}
 Confirm-That 'nothing is left in the registry' { -not (Test-Path HKLM:\SOFTWARE\Codectra) }
 
 Write-Host '== Removal without a question'
 Start-Setup $setup '/TASKS=pawnio', '/LOG=artifacts\again.log'
 Confirm-That 'PawnIO is installed again' { (Test-Path $pawnIo) -and (Get-ItemProperty $ours -ErrorAction SilentlyContinue).PawnIO -eq 'installed' }
-Start-Setup "$folder\unins000.exe" @()
+Start-Setup "$folder\unins000.exe" "/LOG=$PWD\artifacts\uninstall-again.log"
 Confirm-That 'the files are gone' { -not (Test-Path $folder) }
 Confirm-That 'PawnIO stays for other programs' { Test-Path $pawnIo }
 Confirm-That 'nothing is left in the registry' { -not (Test-Path HKLM:\SOFTWARE\Codectra) }

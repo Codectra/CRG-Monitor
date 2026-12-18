@@ -344,6 +344,7 @@ begin
   if CurUninstallStep = usUninstall then
   begin
     RemovePawnIo := PawnIoToRemove;
+    Log(Format('PawnIO came with CRG Monitor: %d, remove it: %d', [Ord(RegValueExists(HKLM64, OurKey, 'PawnIO')), Ord(RemovePawnIo)]));
     Exec(ExpandConstant('{app}\CrgMonitor.exe'), '--uninstall', '', SW_HIDE, ewWaitUntilTerminated, Code); // turns off autostart
     CloseStrip;
     RemoveAutostart;
