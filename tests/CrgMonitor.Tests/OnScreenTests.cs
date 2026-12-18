@@ -1,10 +1,11 @@
+using System.Runtime.InteropServices;
 using CrgMonitor;
 
 /// <summary>Uses the menu and the name window like a person does.</summary>
-public class OnScreenTests
+public partial class OnScreenTests
 {
     private const string MenuClass = "#32768", DialogClass = "#32770";
-    private const uint KeyDown = 0x100, GetMenu = 0x1E1;
+    private const uint KeyDown = 0x100, GetMenu = 0x1E1, Highlighted = 0x80;
     private const int Enter = 0x0D, Escape = 0x1B, Up = 0x26, LeftButton = 1, OkId = 1, CancelId = 2, EditId = 100;
 
     private static void OpenMenu(RunningStrip strip)
@@ -16,6 +17,24 @@ public class OnScreenTests
 
     private static void Press(RunningStrip strip, int key) => Native.PostMessageW(strip.Controller, KeyDown, key, 0);
 
+    /// <summary>
+    /// Goes up until the item is highlighted, counted from the bottom, and then chooses it.
+    /// Keys sent at once got lost now and then, and the mouse pointer under a new menu can move the highlight too.
+    /// </summary>
+    private static void Choose(RunningStrip strip, int fromBottom)
+    {
+        nint menu = RunningStrip.Send(strip.Find(MenuClass), GetMenu);
+        int item = GetMenuItemCount(menu) - 1 - fromBottom;
+        bool IsHighlighted() => (GetMenuState(menu, item, Native.MF_BYPOSITION) & Highlighted) != 0;
+        RunningStrip.WaitUntil(() =>
+        {
+            if (!IsHighlighted()) Press(strip, Up);
+            Thread.Sleep(100);
+            return IsHighlighted();
+        });
+        Press(strip, Enter);
+    }
+
     [ServerFact]
     public void The_menu_opens_on_a_right_click_and_its_last_item_ends_the_program()
     {
@@ -25,8 +44,7 @@ public class OnScreenTests
         Press(strip, Escape);
         RunningStrip.WaitUntil(() => strip.Find(MenuClass) == 0);
         OpenMenu(strip);
-        Press(strip, Up);
-        Press(strip, Enter);
+        Choose(strip, fromBottom: 0); // Exit
         RunningStrip.WaitUntil(() => !strip.IsRunning);
     }
 
@@ -37,10 +55,7 @@ public class OnScreenTests
         using var taskbar = new FakeTaskbar();
         using var strip = new RunningStrip(new(), new(argument => { started.Add(argument); return 0; }, () => new(1, 1, 0), Native.GetTickCount64()));
         OpenMenu(strip);
-        Press(strip, Up); // Exit
-        Press(strip, Up); // Support CRG Monitor
-        Press(strip, Up); // Update to 1.1.0
-        Press(strip, Enter);
+        Choose(strip, fromBottom: 2); // Update to 1.1.0, above Support CRG Monitor and Exit
         RunningStrip.WaitUntil(() => started.Count > 0);
         Assert.Equal(["--update"], started);
     }
@@ -107,4 +122,9 @@ public class OnScreenTests
         char* text = stackalloc char[64];
         return new(text, 0, (int)Native.GetDlgItemTextW(dialog, EditId, text, 64));
     }
+
+    [LibraryImport("user32")]
+    private static partial int GetMenuItemCount(nint menu);
+    [LibraryImport("user32")]
+    private static partial uint GetMenuState(nint menu, int item, uint flags);
 }
