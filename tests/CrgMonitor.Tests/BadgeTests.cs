@@ -204,6 +204,16 @@ public class BadgeTests
         Assert.All([.. badges, "stars"], badge => Assert.Matches($@"badge\.ps1 .*\b{badge}\.svg", workflows));
     }
 
+    /// <summary>The support badge never changes, so it is a file of the repository. It still looks like the other badges and leads to Ko-fi.</summary>
+    [PowerShell7Fact]
+    public void The_support_badge_is_drawn_like_the_others()
+    {
+        var file = XDocument.Load(Path.Combine(Repository.Folder, "docs", "images", "support.svg")).Root!;
+        Assert.Equal(DrawWith("-Label", "Support", "-Value", "Ko-fi", "-Color", "bf3989").ToString(), file.ToString());
+        string readme = File.ReadAllText(Path.Combine(Repository.Folder, "README.md"));
+        Assert.Contains($"[![Support: Ko-fi](docs/images/support.svg)]({CrgMonitor.SupportPage.Url})", readme);
+    }
+
     [PowerShell7Theory]
     [InlineData(0, "0")]
     [InlineData(999, "999")]
