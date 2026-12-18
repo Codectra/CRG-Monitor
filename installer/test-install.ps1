@@ -57,15 +57,7 @@ Confirm-That 'the files are gone' { -not (Test-Path $folder) }
 Confirm-That 'the settings are gone' { -not (Test-Path $data) }
 Confirm-That 'nothing starts with Windows' { -not (Get-ItemProperty $run).CrgMonitor }
 Confirm-That 'PawnIO is removed when asked' { -not (Test-Path $pawnIo) }
-Get-Content artifacts\uninstall.log | Select-String 'PawnIO uninstall' | Out-Host
-if (Test-Path $pawnIo) {
-    Get-Content artifacts\uninstall.log | Select-String 'PawnIO|rror|Parameter|Command line' | Out-Host
-    Get-ChildItem (Split-Path $pawnIo) | Out-Host
-    sc.exe query PawnIO | Out-Host
-    Get-Process | Where-Object { try { $_.Modules.FileName -match 'PawnIO' } catch { $false } } | Format-Table Id, Name | Out-Host
-    $direct = Start-Process "$env:ProgramFiles\PawnIO\uninstall.exe" '-uninstall', '-silent' -PassThru -Wait
-    Write-Host "PawnIO uninstall.exe run directly ended with code $($direct.ExitCode), PawnIO is still there: $(Test-Path $pawnIo)"
-}
+if (Test-Path $pawnIo) { Get-Content artifacts\uninstall.log | Select-String 'PawnIO|rror' | Out-Host }
 Confirm-That 'nothing is left in the registry' { -not (Test-Path HKLM:\SOFTWARE\Codectra) }
 
 Write-Host '== Removal without a question'
