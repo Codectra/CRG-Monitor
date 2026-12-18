@@ -61,6 +61,9 @@ if (Test-Path $pawnIo) {
     Get-Content artifacts\uninstall.log | Select-String 'PawnIO|rror|Parameter|Command line' | Out-Host
     Get-ChildItem (Split-Path $pawnIo) | Out-Host
     sc.exe query PawnIO | Out-Host
+    Get-Process | Where-Object { try { $_.Modules.FileName -match 'PawnIO' } catch { $false } } | Format-Table Id, Name | Out-Host
+    $direct = Start-Process "$env:ProgramFiles\PawnIO\uninstall.exe" '-uninstall', '-silent' -PassThru -Wait
+    Write-Host "PawnIO uninstall.exe run directly ended with code $($direct.ExitCode), PawnIO is still there: $(Test-Path $pawnIo)"
 }
 Confirm-That 'nothing is left in the registry' { -not (Test-Path HKLM:\SOFTWARE\Codectra) }
 
