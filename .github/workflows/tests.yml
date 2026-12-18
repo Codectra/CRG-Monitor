@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, windows-2022]
+        os: [windows-2022]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     outputs:
@@ -24,18 +24,23 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 11.0.x
+      - name: Experiment with the menu on Windows 10
+        run: dotnet test tests/CrgMonitor.Tests --filter "FullyQualifiedName~Experiment" --logger "console;verbosity=normal"
       - name: Run the tests
+        if: false
         run: dotnet test tests/CrgMonitor.Tests --collect "Code Coverage;Format=cobertura" --results-directory TestResults
       - name: Measure the coverage
         id: coverage
         if: matrix.os == 'windows-latest'
         run: ./.github/coverage.ps1 TestResults
       - name: Build the programs and the installer
+        if: false
         run: ./build.ps1 -SkipTests
       - name: Describe the release for winget
         if: matrix.os == 'windows-latest'
         run: ./installer/winget-manifest.ps1
       - name: Install, reinstall and remove the program
+        if: false
         run: ./installer/test-install.ps1
       - name: Update the program from a pretend server
         if: matrix.os == 'windows-latest'

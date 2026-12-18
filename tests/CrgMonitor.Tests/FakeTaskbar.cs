@@ -12,6 +12,8 @@ internal sealed unsafe partial class FakeTaskbar : IDisposable
     /// <summary>Different in every process, so that tests running at the same time do not find each other.</summary>
     public static readonly string ClassName = "CrgMonitorTestTaskbar" + Environment.ProcessId;
 
+    public static volatile bool Topmost = true; // Experiment only.
+
     private const int Left = -20000, Top = -20000, Width = 3000, Height = 48;
 
     private readonly BlockingCollection<Action> _work = [];
@@ -48,7 +50,7 @@ internal sealed unsafe partial class FakeTaskbar : IDisposable
         nint instance = Native.GetModuleHandleW(0);
         (TrayCorner, BarHeight) = (new(Left + 2500, Top), height);
         // Always on top, like the real one.
-        _bar = Native.CreateWindowExW(Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOPMOST, ClassName, "", Native.WS_POPUP, Left, Top, Width, height, 0, 0, instance, 0);
+        _bar = Native.CreateWindowExW(Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE | (Topmost ? Native.WS_EX_TOPMOST : 0), ClassName, "", Native.WS_POPUP, Left, Top, Width, height, 0, 0, instance, 0);
         _tray = Native.CreateWindowExW(0, "TrayNotifyWnd", "", 0x50000000, 2500, 0, 500, height, _bar, 0, instance, 0); // child, visible
         Native.ShowWindow(_bar, Native.SW_SHOWNOACTIVATE);
     });

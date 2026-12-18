@@ -182,8 +182,14 @@ internal sealed unsafe class StripWindow
             if (!visible) Native.ShowWindow(_strip, Native.SW_HIDE);
         }
         if (changed) Redraw();
-        if (_visible) KeepInFrontOf(taskbar);
+        if (_visible && !(SkipWhileMenuOpen && _menuOpen)) KeepInFrontOf(taskbar);
     }
+
+    // Experiment only.
+    internal static int Raises;
+    internal static volatile bool SkipWhileMenuOpen;
+    internal static volatile int LastCommand = -2;
+    private bool _menuOpen;
 
     /// <summary>
     /// After a video on the whole screen Windows puts the taskbar back on top, also over the strip, which then cannot be seen.
@@ -194,6 +200,7 @@ internal sealed unsafe class StripWindow
         nint justAbove = Native.GetWindow(taskbar, Native.GW_HWNDPREV);
         for (nint above = justAbove; above != 0; above = Native.GetWindow(above, Native.GW_HWNDPREV))
             if (above == _strip) return;
+        Interlocked.Increment(ref Raises);
         Native.SetWindowPos(_strip, justAbove == 0 ? Native.HWND_TOPMOST : justAbove, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
     }
 
@@ -281,10 +288,12 @@ internal sealed unsafe class StripWindow
                 for (int i = Math.Min(from, to); i <= Math.Max(from, to); i++) StripMenu.WriteEntry(menu, i, _settings, marks, replace: true);
                 Redraw();
             });
+            _menuOpen = true;
             command = Native.TrackPopupMenuEx(menu,
                 Native.TPM_RETURNCMD | Native.TPM_NONOTIFY | Native.TPM_RIGHTBUTTON | Native.TPM_BOTTOMALIGN, cursor.X, cursor.Y, _controller, 0);
         }
-        finally { Native.DestroyMenu(menu); }
+        finally { _menuOpen = false; LastCommand = -1; Native.DestroyMenu(menu); }
+        LastCommand = command;
         if (dragged) SettingsStore.Save(_settings);
         if (command != 0) Execute(command, sensors);
     }

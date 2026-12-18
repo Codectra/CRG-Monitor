@@ -102,6 +102,55 @@ public class OnScreenTests
         return result;
     }
 
+    // Experiment only: why the update test fails on Windows Server 2022.
+    [ServerFact]
+    public void Experiment_menu_on_windows_10()
+    {
+        var lines = new List<string>();
+        foreach (var (skip, topmost) in new[] { (false, true), (true, true), (false, false) })
+        {
+            StripWindow.SkipWhileMenuOpen = skip;
+            FakeTaskbar.Topmost = topmost;
+            int ok = 0, raisesInRun = 0;
+            var notes = new List<string>();
+            for (int i = 0; i < 8; i++)
+            {
+                var started = new List<string>();
+                using var taskbar = new FakeTaskbar();
+                using var strip = new RunningStrip(new(), new(argument => { started.Add(argument); return 0; }, () => new(1, 1, 0), Native.GetTickCount64()));
+                RunningStrip.WaitUntil(() => strip.IsVisible);
+                Thread.Sleep(600);
+                bool behindBefore = !taskbar.IsBehind(strip.Window);
+                int raises = StripWindow.Raises;
+                StripWindow.LastCommand = -2;
+                OpenMenu(strip);
+                bool behindOpen = !taskbar.IsBehind(strip.Window);
+                string foreground = ClassOf(Native.GetForegroundWindow());
+                Thread.Sleep(1200); // two placement checks while the menu is open
+                bool menuStillOpen = strip.Find(MenuClass) != 0;
+                int raisesOpen = StripWindow.Raises - raises;
+                Press(strip, Up);
+                Press(strip, Up);
+                Press(strip, Up);
+                Press(strip, Enter);
+                var time = System.Diagnostics.Stopwatch.StartNew();
+                while (started.Count == 0 && time.Elapsed.TotalSeconds < 4) Thread.Sleep(10);
+                raisesInRun += StripWindow.Raises - raises;
+                if (started.Count > 0) ok++;
+                else notes.Add($"#{i} behind before {behindBefore}, behind open {behindOpen}, foreground {foreground}, menu open after 1.2 s {menuStillOpen}, raises while open {raisesOpen}, command {StripWindow.LastCommand}, menu open now {strip.Find(MenuClass) != 0}");
+                if (strip.Find(MenuClass) != 0) { Press(strip, Escape); Thread.Sleep(200); }
+            }
+            lines.Add($"skip while menu open {skip}, topmost taskbar {topmost}: {ok}/8 started, raises {raisesInRun}. {string.Join(" | ", notes)}");
+        }
+        Assert.Fail(string.Join("\n", lines));
+    }
+
+    private static unsafe string ClassOf(nint window)
+    {
+        char* name = stackalloc char[64];
+        return window == 0 ? "none" : new(name, 0, Native.GetClassNameW(window, name, 64));
+    }
+
     private static unsafe string TextOf(nint dialog)
     {
         char* text = stackalloc char[64];
