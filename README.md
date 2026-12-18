@@ -91,7 +91,6 @@ It runs the tests and creates `artifacts\CrgMonitorSetup.exe`. A version you bui
 | `src/CrgMonitor.Core` | layout, colors, settings and sensor decoding, without Windows calls |
 | `tests` | tests with a pretend driver and taskbar, they change nothing on your computer |
 | `installer` | the installer, its check, and the scripts for signing updates and for winget |
-| `docs/superpowers` | design notes, in Slovak |
 
 The translations were not checked by native speakers. Corrections in [MenuTexts.cs](src/CrgMonitor.Core/MenuTexts.cs) and [CrgMonitor.iss](installer/CrgMonitor.iss) are welcome.
 
