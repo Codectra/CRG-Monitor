@@ -6,7 +6,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $id = 'Codectra.CRGMonitor'
-$schema = '1.28.0'
+$schema = '1.12.0'
 $repository = 'https://github.com/Codectra/CRG-Monitor'
 
 $info = (Get-Item $Setup).VersionInfo
