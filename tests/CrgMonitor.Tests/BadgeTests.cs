@@ -84,6 +84,83 @@ public class BadgeTests
     [Fact]
     public void Text_is_escaped() => Assert.Equal("A & <B>", Texts(Draw("Release", "a & <b>"))[1]);
 
+    /// <summary>A bare repository that stands in for GitHub, and folders of badges to publish into it.</summary>
+    private sealed class Remote : IDisposable
+    {
+        private readonly string _root = Path.Combine(Path.GetTempPath(), $"badges-{Guid.NewGuid():N}");
+        private string Bare => Path.Combine(_root, "remote.git");
+
+        public Remote()
+        {
+            Directory.CreateDirectory(_root);
+            Git("init", "-q", "--bare", Bare);
+        }
+
+        /// <summary>Publishes the given files and returns what the script printed.</summary>
+        public string Publish(params (string Name, string Content)[] files)
+        {
+            string folder = Path.Combine(_root, Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            foreach (var (name, content) in files) File.WriteAllText(Path.Combine(folder, name), content);
+            return RunScript("publish-badges.ps1", "-Folder", folder, "-Remote", Bare);
+        }
+
+        public string[] Files => Git("--git-dir", Bare, "ls-tree", "--name-only", "badges").Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        public string Commits => Git("--git-dir", Bare, "rev-list", "--count", "badges");
+        public string Head => Git("--git-dir", Bare, "rev-parse", "badges");
+        public string Content(string name) => Git("--git-dir", Bare, "show", "badges:" + name);
+
+        public void Dispose()
+        {
+            foreach (string file in Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories)) File.SetAttributes(file, FileAttributes.Normal);
+            Directory.Delete(_root, recursive: true);
+        }
+
+        private static string Git(params string[] arguments)
+        {
+            var start = new ProcessStartInfo("git") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+            foreach (string argument in arguments) start.ArgumentList.Add(argument);
+            using var process = Process.Start(start)!;
+            var error = process.StandardError.ReadToEndAsync();
+            string output = process.StandardOutput.ReadToEnd();
+            process.WaitForExit();
+            Assert.True(process.ExitCode == 0, $"git {string.Join(' ', arguments)}: {error.Result}");
+            return output.Trim();
+        }
+    }
+
+    [Fact]
+    public void Publishing_creates_the_branch_when_there_is_none()
+    {
+        using var remote = new Remote();
+        remote.Publish(("tests.svg", "<svg/>"));
+        Assert.Equal(["tests.svg"], remote.Files);
+        Assert.Equal("1", remote.Commits);
+    }
+
+    [Fact]
+    public void Publishing_keeps_the_other_badges_in_one_commit()
+    {
+        using var remote = new Remote();
+        remote.Publish(("tests.svg", "passing"), ("coverage.svg", "90"));
+        remote.Publish(("release.svg", "v1.0.0"));
+        remote.Publish(("tests.svg", "failing"));
+        Assert.Equal(["coverage.svg", "release.svg", "tests.svg"], remote.Files);
+        Assert.Equal("1", remote.Commits);
+        Assert.Equal("failing", remote.Content("tests.svg"));
+        Assert.Equal("90", remote.Content("coverage.svg"));
+    }
+
+    [Fact]
+    public void Nothing_is_pushed_when_nothing_changed()
+    {
+        using var remote = new Remote();
+        remote.Publish(("stars.svg", "12"));
+        string head = remote.Head;
+        Assert.Contains("unchanged", remote.Publish(("stars.svg", "12")));
+        Assert.Equal(head, remote.Head);
+    }
+
     [Theory]
     [InlineData(0, "0")]
     [InlineData(999, "999")]
