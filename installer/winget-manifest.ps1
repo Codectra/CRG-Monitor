@@ -79,8 +79,16 @@ ReleaseNotesUrl: $repository/releases/tag/v$version
 "@
 
 Write-Host "The description of version $version is in $folder"
-if (Get-Command winget -ErrorAction SilentlyContinue) {
-    winget validate --manifest $folder --disable-interactivity
-    if ($LASTEXITCODE -ne 0) { throw 'winget does not accept the description.' }
+if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+    Write-Warning 'winget is not installed here, so the description was not checked.'
+    return
 }
-else { Write-Warning 'winget is not installed here, so the description was not checked.' }
+# winget knows the descriptions up to its own version. Windows Server, for example on GitHub Actions, keeps the one it came with.
+$winget = [version](winget --version).Trim().TrimStart('v')
+Write-Host "winget $winget"
+if ($winget -lt [version]$schema) {
+    Write-Warning "winget $winget is older than the description $schema, so it cannot check it."
+    return
+}
+winget validate --manifest $folder --disable-interactivity
+if ($LASTEXITCODE -ne 0) { throw 'winget does not accept the description.' }
