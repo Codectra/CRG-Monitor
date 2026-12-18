@@ -37,8 +37,9 @@ public class OnScreenTests
         using var taskbar = new FakeTaskbar();
         using var strip = new RunningStrip(new(), new(argument => { started.Add(argument); return 0; }, () => new(1, 1, 0), Native.GetTickCount64()));
         OpenMenu(strip);
-        Press(strip, Up);
-        Press(strip, Up);
+        Press(strip, Up); // Exit
+        Press(strip, Up); // Support CRG Monitor
+        Press(strip, Up); // Update to 1.1.0
         Press(strip, Enter);
         RunningStrip.WaitUntil(() => started.Count > 0);
         Assert.Equal(["--update"], started);

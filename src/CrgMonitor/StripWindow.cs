@@ -300,6 +300,9 @@ internal sealed unsafe class StripWindow
             case MenuCommand.Update:
                 _updater.Install(Native.GetTickCount64());
                 return;
+            case MenuCommand.Support:
+                SupportPage.Open();
+                return;
         }
         if (!MenuCommand.Apply(_settings, command, sensors, AskName, out string? outdated)) return;
         if (outdated is not null) _histories.Remove(outdated);

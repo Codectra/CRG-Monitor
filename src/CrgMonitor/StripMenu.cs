@@ -34,6 +34,8 @@ internal static class StripMenu
             AddItem(menu, MenuCommand.Update, string.Format(texts.UpdateTo, newVersion.ToString(3)), false, enabled: canUpdate);
             Native.SetMenuDefaultItem(menu, MenuCommand.Update, 0); // bold
         }
+        AddItem(menu, MenuCommand.Support, texts.Support, false);
+        Native.SetMenuItemBitmaps(menu, MenuCommand.Support, 0, marks.Logo, marks.Logo);
         AddItem(menu, MenuCommand.Exit, texts.Exit, false);
         foreach (int item in (int[])[MenuCommand.Temperatures, MenuCommand.Autostart, MenuCommand.CheckForUpdates]) Native.SetMenuItemBitmaps(menu, item, 0, 0, marks.Check);
         return menu;
