@@ -13,10 +13,12 @@ internal static unsafe class ReportDialog
     private const uint StandardClasses = 0x4000;
 
     private static string s_report = "";
+    private static MenuTexts s_texts = MenuTexts.For(Language.English);
 
     public static void Show(nint owner, MenuTexts texts, string report)
     {
         s_report = report;
+        s_texts = texts;
         Native.InitCommonControlsEx(new(sizeof(InitCommonControls), StandardClasses));
         fixed (byte* template = BuildTemplate(texts))
         {
@@ -67,7 +69,8 @@ internal static unsafe class ReportDialog
                     Native.SetFocus(Native.GetDlgItem(dialog, CopyId)); // in the text all of it would be selected
                     return 0; // The focus is already set.
                 case Native.WM_COMMAND when (wParam & 0xFFFF) == CopyId:
-                    Copy(dialog, s_report);
+                    // Otherwise the person would paste what was in the clipboard before, maybe something private.
+                    if (!Copy(dialog, s_report)) Native.MessageBoxW(dialog, s_texts.CopyFailed, s_texts.PcDetails, Native.MB_ICONWARNING);
                     return 1;
                 case Native.WM_COMMAND when (wParam & 0xFFFF) == CloseId:
                     Native.EndDialog(dialog, 0);
