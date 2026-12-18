@@ -36,7 +36,7 @@ Every update is signed by the author, and the app refuses one without the right 
 
 ### Uninstalling
 
-You can uninstall CRG Monitor in Windows Settings. Your settings are deleted too. The PawnIO driver stays, because other programs may be using it.
+You can uninstall CRG Monitor in Windows Settings. Your settings are deleted too. If the installer of CRG Monitor installed the PawnIO driver, you are asked whether to remove it as well. The answer is No unless you pick Yes, because other programs may be using it. A silent uninstall, for example with winget, keeps it; add `/REMOVEPAWNIO` to remove it too.
 
 ## Using it
 

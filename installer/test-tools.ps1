@@ -8,6 +8,7 @@ $folder = "$env:ProgramFiles\CRG Monitor"
 $data = "$env:LOCALAPPDATA\CrgMonitor"
 $pawnIo = "$env:ProgramFiles\PawnIO\PawnIOLib.dll"
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$ours = 'HKLM:\SOFTWARE\Codectra\CRG Monitor'
 $failed = $false
 
 function Confirm-That([string] $What, [scriptblock] $Condition, [int] $Seconds = 20) {

@@ -83,6 +83,20 @@ pt.PawnIoTask=Baixar e instalar o driver PawnIO (necessário para as temperatura
 ru.PawnIoTask=Скачать и установить драйвер PawnIO (нужен для температуры процессора, памяти и материнской платы)
 ja.PawnIoTask=PawnIO ドライバーをダウンロードしてインストールする (CPU、メモリ、マザーボードの温度に必要)
 
+en.RemovePawnIo=CRG Monitor installed the PawnIO driver, which reads the temperatures. Other programs, for example FanControl, may use it too.%n%nRemove PawnIO as well?
+sk.RemovePawnIo=CRG Monitor nainštaloval ovládač PawnIO, ktorý číta teploty. Môžu ho používať aj iné programy, napríklad FanControl.%n%nOdstrániť aj PawnIO?
+cs.RemovePawnIo=CRG Monitor nainstaloval ovladač PawnIO, který čte teploty. Mohou ho používat i jiné programy, například FanControl.%n%nOdebrat i PawnIO?
+pl.RemovePawnIo=CRG Monitor zainstalował sterownik PawnIO, który odczytuje temperatury. Mogą z niego korzystać także inne programy, na przykład FanControl.%n%nUsunąć również PawnIO?
+hu.RemovePawnIo=A CRG Monitor telepítette a PawnIO illesztőprogramot, amely a hőmérsékleteket olvassa. Más programok, például a FanControl is használhatják.%n%nA PawnIO-t is eltávolítja?
+de.RemovePawnIo=CRG Monitor hat den Treiber PawnIO installiert, der die Temperaturen liest. Auch andere Programme, zum Beispiel FanControl, können ihn verwenden.%n%nPawnIO ebenfalls entfernen?
+uk.RemovePawnIo=CRG Monitor встановив драйвер PawnIO, який зчитує температури. Його можуть використовувати й інші програми, наприклад FanControl.%n%nВидалити також PawnIO?
+es.RemovePawnIo=CRG Monitor instaló el controlador PawnIO, que lee las temperaturas. Otros programas, por ejemplo FanControl, también pueden usarlo.%n%n¿Quitar también PawnIO?
+fr.RemovePawnIo=CRG Monitor a installé le pilote PawnIO, qui lit les températures. D'autres programmes, par exemple FanControl, peuvent aussi l'utiliser.%n%nSupprimer aussi PawnIO ?
+it.RemovePawnIo=CRG Monitor ha installato il driver PawnIO, che legge le temperature. Anche altri programmi, per esempio FanControl, possono usarlo.%n%nRimuovere anche PawnIO?
+pt.RemovePawnIo=O CRG Monitor instalou o driver PawnIO, que lê as temperaturas. Outros programas, por exemplo o FanControl, também podem usá-lo.%n%nRemover também o PawnIO?
+ru.RemovePawnIo=CRG Monitor установил драйвер PawnIO, который считывает температуры. Его могут использовать и другие программы, например FanControl.%n%nУдалить также PawnIO?
+ja.RemovePawnIo=CRG Monitor は温度を読み取る PawnIO ドライバーをインストールしました。FanControl など、ほかのプログラムも使っている可能性があります。%n%nPawnIO も削除しますか?
+
 en.PawnIoFailed=The PawnIO driver could not be installed: %1
 sk.PawnIoFailed=Ovládač PawnIO sa nepodarilo nainštalovať: %1
 cs.PawnIoFailed=Ovladač PawnIO se nepodařilo nainstalovat: %1
@@ -139,11 +153,13 @@ const
   ErrorServiceExists = 1073;
   ErrorServiceRunning = 1056;
   ErrorRestartRequired = 3010;
+  // Remembers that PawnIO came with CRG Monitor, so that the uninstaller can offer to remove it. Updates keep it.
+  OurKey = 'Software\Codectra\CRG Monitor';
 
 var
   DownloadPage: TDownloadWizardPage;
   PawnIoProblem: String;
-  RestartWanted: Boolean;
+  RestartWanted, RemovePawnIo: Boolean;
   StoppedStrip: String; // Set while the old version is stopped and the new one is not there yet.
 
 // The strip starts Setup with this after a click on Update.
@@ -199,6 +215,7 @@ begin
   else if Code <> 0 then
     PawnIoProblem := Format('%s (%d)', [SysErrorMessage(Code), Code]);
   Log(Format('PawnIO setup: %d %s', [Code, PawnIoProblem]));
+  if PawnIoProblem = '' then RegWriteStringValue(HKLM64, OurKey, 'PawnIO', 'installed');
 end;
 
 function NeedRestart: Boolean;
@@ -291,14 +308,56 @@ begin
       RegDeleteValue(HKEY_USERS, Users[I] + '\Software\Microsoft\Windows\CurrentVersion\Run', 'CrgMonitor');
 end;
 
+// Other programs, for example FanControl, may use PawnIO too. So only a PawnIO that came with CRG Monitor is offered,
+// only a person is asked and the answer is No unless chosen. /REMOVEPAWNIO removes it without asking.
+function PawnIoToRemove: Boolean;
+var
+  Value: String;
+  I: Integer;
+begin
+  Result := False;
+  if not RegQueryStringValue(HKLM64, OurKey, 'PawnIO', Value) or (Value <> 'installed') or not PawnIoInstalled then Exit;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/REMOVEPAWNIO') = 0 then Result := True;
+  if not Result and not UninstallSilent then
+    Result := MsgBox(CustomMessage('RemovePawnIo'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+end;
+
+// Without a working folder of its own the uninstaller of PawnIO would run in the folder it has to delete,
+// and end with a sharing violation without removing anything.
+procedure UninstallPawnIo;
+var
+  Code: Integer;
+begin
+  if not Exec(ExpandConstant('{commonpf64}\PawnIO\uninstall.exe'), '-uninstall -silent', ExpandConstant('{sys}'), SW_HIDE, ewWaitUntilTerminated, Code) then Code := -1;
+  Log(Format('PawnIO uninstall: %d', [Code]));
+  if Code = ErrorRestartRequired then RestartWanted := True;
+end;
+
+function UninstallNeedRestart: Boolean;
+begin
+  Result := RestartWanted;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Code: Integer;
 begin
-  if CurUninstallStep <> usUninstall then Exit;
-  Exec(ExpandConstant('{app}\CrgMonitor.exe'), '--uninstall', '', SW_HIDE, ewWaitUntilTerminated, Code); // turns off autostart
-  CloseStrip;
-  RemoveAutostart;
-  RunHidden('net.exe', 'stop {#Service}');
-  RunHidden('sc.exe', 'delete {#Service}');
+  if CurUninstallStep = usUninstall then
+  begin
+    RemovePawnIo := PawnIoToRemove;
+    Log(Format('PawnIO came with CRG Monitor: %d, remove it: %d', [Ord(RegValueExists(HKLM64, OurKey, 'PawnIO')), Ord(RemovePawnIo)]));
+    Exec(ExpandConstant('{app}\CrgMonitor.exe'), '--uninstall', '', SW_HIDE, ewWaitUntilTerminated, Code); // turns off autostart
+    CloseStrip;
+    RemoveAutostart;
+    RunHidden('net.exe', 'stop {#Service}');
+    RunHidden('sc.exe', 'delete {#Service}');
+  end
+  else if CurUninstallStep = usPostUninstall then
+  begin
+    // The service that used PawnIO is gone by now.
+    if RemovePawnIo then UninstallPawnIo;
+    RegDeleteKeyIncludingSubkeys(HKLM64, OurKey);
+    RegDeleteKeyIfEmpty(HKLM64, 'Software\Codectra');
+  end;
 end;
