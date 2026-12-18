@@ -6,7 +6,8 @@ public partial class OnScreenTests
 {
     private const string MenuClass = "#32768", DialogClass = "#32770";
     private const uint KeyDown = 0x100, GetMenu = 0x1E1, Highlighted = 0x80;
-    private const int Enter = 0x0D, Escape = 0x1B, Up = 0x26, LeftButton = 1, OkId = 1, CancelId = 2, EditId = 100;
+    private const int Enter = 0x0D, Escape = 0x1B, Up = 0x26, LeftButton = 1, OkId = 1, CancelId = 2, EditId = 100, MessageTextId = 0xFFFF;
+    private const uint Owner = 4;
 
     private static void OpenMenu(RunningStrip strip)
     {
@@ -61,6 +62,45 @@ public partial class OnScreenTests
         RunningStrip.WaitUntil(() => ClipboardText() is { } text && text.StartsWith("CRG Monitor ", StringComparison.Ordinal) && text.Contains("\r\nCPU: "));
         Native.PostMessageW(window, Native.WM_COMMAND, ReportDialog.CloseId, 0);
         RunningStrip.WaitUntil(() => strip.Find(DialogClass) == 0);
+    }
+
+    [ServerFact]
+    public unsafe void When_another_program_holds_the_clipboard_the_report_says_nothing_was_copied()
+    {
+        using var taskbar = new FakeTaskbar();
+        using var strip = new RunningStrip(new());
+        OpenMenu(strip);
+        Choose(strip, fromBottom: 3);
+        RunningStrip.WaitUntil(() => strip.Find(DialogClass) is not 0 and var dialog && Native.IsWindowVisible(dialog));
+        nint report = strip.Find(DialogClass);
+
+        // Whatever was in the clipboard before would be pasted instead of the report, without a word about it.
+        RunningStrip.WaitUntil(() => Native.OpenClipboard(0));
+        try
+        {
+            Native.EmptyClipboard();
+            Native.PostMessageW(report, Native.WM_COMMAND, ReportDialog.CopyId, 0);
+            RunningStrip.WaitUntil(() => OwnedDialog(report) != 0);
+        }
+        finally { Native.CloseClipboard(); }
+        nint message = OwnedDialog(report);
+        char* text = stackalloc char[256];
+        Assert.Equal(MenuTexts.For(Language.English).CopyFailed, new string(text, 0, (int)Native.GetDlgItemTextW(message, MessageTextId, text, 256)));
+        Native.PostMessageW(message, Native.WM_COMMAND, CancelId, 0); // the only button, OK, has the number of Cancel and ignores the one of OK
+        RunningStrip.WaitUntil(() => OwnedDialog(report) == 0);
+
+        Native.PostMessageW(report, Native.WM_COMMAND, ReportDialog.CopyId, 0); // the clipboard is free again
+        RunningStrip.WaitUntil(() => ClipboardText() is { } copied && copied.StartsWith("CRG Monitor ", StringComparison.Ordinal));
+        Native.PostMessageW(report, Native.WM_COMMAND, ReportDialog.CloseId, 0);
+        RunningStrip.WaitUntil(() => strip.Find(DialogClass) == 0);
+    }
+
+    /// <summary>A visible window like a message box that belongs to another window.</summary>
+    private static nint OwnedDialog(nint owner)
+    {
+        for (nint window = FindWindowExW(0, 0, DialogClass, null); window != 0; window = FindWindowExW(0, window, DialogClass, null))
+            if (Native.GetWindow(window, Owner) == owner && Native.IsWindowVisible(window)) return window;
+        return 0;
     }
 
     [ServerFact]
@@ -212,4 +252,6 @@ public partial class OnScreenTests
     private static partial uint GetMenuState(nint menu, int item, uint flags);
     [LibraryImport("user32")]
     private static partial nint GetClipboardData(uint format);
+    [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial nint FindWindowExW(nint parent, nint after, string className, string? title);
 }

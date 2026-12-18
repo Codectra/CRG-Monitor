@@ -82,6 +82,7 @@ public class MenuTextsTests
             Assert.NotEqual(english.UpdateTo, texts.UpdateTo);
             Assert.NotEqual(english.UpdateFailed, texts.UpdateFailed);
             Assert.NotEqual(english.Support, texts.Support);
+            Assert.NotEqual(english.CopyFailed, texts.CopyFailed);
         }
     }
 
