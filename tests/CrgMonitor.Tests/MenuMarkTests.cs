@@ -45,20 +45,61 @@ public class MenuMarkTests
     [Theory]
     [InlineData(1)]
     [InlineData(1.5)]
-    public void There_are_six_separate_dots(double scale)
+    public void There_are_six_separate_dots(double scale) => Assert.Equal(6, Shapes(Draw(true, false, scale), MenuMark.Width(scale)));
+
+    private static uint[] DrawLogo(double scale)
     {
-        int width = MenuMark.Width(scale);
-        var pixels = Draw(true, false, scale);
+        var pixels = new uint[MenuMark.Width(scale) * MenuMark.Height(scale)];
+        MenuMark.DrawLogo(scale, pixels);
+        return pixels;
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1.25)]
+    [InlineData(1.5)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void The_logo_stands_where_the_check_marks_are(double scale)
+    {
+        int width = MenuMark.Width(scale), grip = MenuMark.GripWidth(scale);
+        var logo = DrawLogo(scale);
+        Assert.All(logo.Index(), p => Assert.True(p.Item == 0 || p.Index % width >= grip));
+        Assert.All(logo.Index(), p => Assert.True(p.Item == 0 || p.Index % width < width - 1 && p.Index >= width && p.Index < logo.Length - width, "The logo touches the edge."));
+        Assert.All(logo, pixel => Assert.True((pixel >> 16 & 0xFF) <= pixel >> 24 && (pixel >> 8 & 0xFF) <= pixel >> 24 && (pixel & 0xFF) <= pixel >> 24));
+    }
+
+    /// <summary>The colors of the brand for light backgrounds: the hexagon in ink, the inner C in turquoise.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1.5)]
+    public void The_logo_has_the_colors_of_the_brand(double scale)
+    {
+        var solid = DrawLogo(scale).Where(pixel => pixel >> 24 == 0xFF).Select(pixel => pixel & 0xFFFFFF).ToHashSet();
+        Assert.Contains(MenuMark.LogoInk, solid);
+        Assert.Contains(MenuMark.LogoAccent, solid);
+    }
+
+    /// <summary>Even without scaling the C inside does not melt into the hexagon around it.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1.5)]
+    [InlineData(2)]
+    public void The_hexagon_and_the_c_inside_stay_apart(double scale) => Assert.Equal(2, Shapes(DrawLogo(scale), MenuMark.Width(scale)));
+
+    /// <summary>Counts the separate areas of clearly visible pixels.</summary>
+    private static int Shapes(uint[] pixels, int width)
+    {
         var open = pixels.Index().Where(p => p.Item >> 24 > 100).Select(p => p.Index).ToHashSet();
-        int dots = 0;
+        int shapes = 0;
         while (open.Count > 0)
         {
-            dots++;
+            shapes++;
             var stack = new Stack<int>([open.First()]);
             while (stack.TryPop(out int p))
                 if (open.Remove(p))
                     foreach (int next in new[] { p - 1, p + 1, p - width, p + width }) stack.Push(next);
         }
-        Assert.Equal(6, dots);
+        return shapes;
     }
 }

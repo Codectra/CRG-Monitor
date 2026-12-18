@@ -49,6 +49,7 @@ Dve veci sú dôležitejšie než čokoľvek iné:
   - vybrať jazyk menu,
   - rýchlosť obnovovania,
   - spúšťanie s Windows,
+  - podporu projektu: riadok s logom Codectra hneď nad ukončením otvorí stránku na Ko-fi v prehliadači, aplikácia sama nič neposiela,
   - ukončenie.
 - Pásik je na hlavnom monitore, prispôsobí sa svetlej aj tmavej téme a pri aplikácii na celú obrazovku sa skryje.
 - Nastavenia sa pamätajú pre každého používateľa Windows.

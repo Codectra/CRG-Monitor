@@ -72,7 +72,8 @@ public partial class StripMenuTests
     [Fact]
     public void Every_enabled_row_does_something_and_a_chosen_one_is_then_checked()
     {
-        foreach (var item in Read(WithDisk()).SelectMany(item => item.Leaves).Where(item => item.Enabled && item.Command is not (MenuCommand.Autostart or MenuCommand.Exit)))
+        // The window itself handles these, they change no settings.
+        foreach (var item in Read(WithDisk()).SelectMany(item => item.Leaves).Where(item => item.Enabled && item.Command is not (MenuCommand.Autostart or MenuCommand.Exit or MenuCommand.Support)))
         {
             var settings = WithDisk();
             Assert.True(MenuCommand.Apply(settings, item.Command, Sensors, (_, name) => name + "!", out _), item.Text);
@@ -147,19 +148,58 @@ public partial class StripMenuTests
 
     [Theory]
     [MemberData(nameof(Languages))]
-    public void A_new_version_is_offered_in_bold_right_above_the_exit(Language language)
+    public void A_new_version_is_offered_in_bold_right_under_the_running_one(Language language)
     {
         var rows = ReadWithUpdate(language);
-        Assert.Equal([MenuCommand.CheckForUpdates, MenuCommand.Version, MenuCommand.Update, MenuCommand.Exit], rows.TakeLast(4).Select(row => row.Command));
-        Assert.Contains("1.10.0", rows[^2].Text);
-        Assert.DoesNotContain("{", rows[^2].Text);
-        Assert.True(rows[^2].Enabled);
+        Assert.Equal([MenuCommand.CheckForUpdates, MenuCommand.Version, MenuCommand.Update, MenuCommand.Support, MenuCommand.Exit], rows.TakeLast(5).Select(row => row.Command));
+        Assert.Contains("1.10.0", rows[^3].Text);
+        Assert.DoesNotContain("{", rows[^3].Text);
+        Assert.True(rows[^3].Enabled);
         Assert.Equal(MenuCommand.Update, WithMenu(new(), Sensors, (menu, _) => GetMenuDefaultItem(menu, 0, 0), newVersion: new(1, 10, 0)));
         Assert.Equal(-1, WithMenu(new(), Sensors, (menu, _) => GetMenuDefaultItem(menu, 0, 0)));
     }
 
+    [Theory]
+    [MemberData(nameof(Languages))]
+    public void Support_is_offered_right_above_the_exit_and_can_always_be_clicked(Language language)
+    {
+        foreach (var rows in new[] { Read(new() { Language = language }), ReadWithUpdate(language) })
+        {
+            Assert.Equal([MenuCommand.Support, MenuCommand.Exit], rows.TakeLast(2).Select(row => row.Command));
+            Assert.Equal(MenuTexts.For(language).Support, rows[^2].Text);
+            Assert.True(rows[^2].Enabled);
+            Assert.False(rows[^2].IsChecked);
+        }
+    }
+
     [Fact]
-    public void A_running_update_cannot_be_started_again() => Assert.False(ReadWithUpdate(canUpdate: false)[^2].Enabled);
+    public void Support_has_the_logo_where_other_rows_have_their_check_marks()
+    {
+        var (shown, logo) = WithMenu(new(), Sensors, (menu, marks) => (Picture(menu, MenuCommand.Support), marks.Logo));
+        Assert.NotEqual(0, logo);
+        Assert.Equal(logo, shown);
+    }
+
+    /// <summary>The picture that Windows shows at the left edge of an unchecked row.</summary>
+    private static nint Picture(nint menu, int command)
+    {
+        var info = new MenuItemInfo { Size = Marshal.SizeOf<MenuItemInfo>(), Mask = 0x8 /* MIIM_CHECKMARKS */ };
+        Assert.True(GetMenuItemInfoW(menu, command, false, ref info));
+        return info.Unchecked;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MenuItemInfo
+    {
+        public int Size;
+        public uint Mask, Type, State, Id;
+        public nint Submenu, Checked, Unchecked, Data, TypeData;
+        public uint Length;
+        public nint Bitmap;
+    }
+
+    [Fact]
+    public void A_running_update_cannot_be_started_again() => Assert.False(ReadWithUpdate(canUpdate: false)[^3].Enabled);
 
     [Fact]
     public void Looking_for_updates_is_on_and_can_be_turned_off()
@@ -204,6 +244,9 @@ public partial class StripMenuTests
 
     [LibraryImport("user32")]
     private static partial int GetMenuItemCount(nint menu);
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetMenuItemInfoW(nint menu, int item, [MarshalAs(UnmanagedType.Bool)] bool byPosition, ref MenuItemInfo info);
     [LibraryImport("user32")]
     private static partial int GetMenuDefaultItem(nint menu, uint byPosition, uint flags);
     [LibraryImport("user32")]

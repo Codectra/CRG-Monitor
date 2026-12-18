@@ -16,22 +16,30 @@ internal sealed unsafe class MenuMarks(double scale) : IDisposable
     public nint CheckedGrip { get; } = Create(scale, grip: true, check: true);
     /// <summary>A check mark in the same place for rows that cannot be dragged.</summary>
     public nint Check { get; } = Create(scale, grip: false, check: true);
+    /// <summary>The logo of Codectra in the same place, for the row that leads to the support page.</summary>
+    public nint Logo { get; } = Create(scale, pixels => MenuMark.DrawLogo(scale, pixels));
 
     public void Dispose()
     {
         Native.DeleteObject(Grip);
         Native.DeleteObject(CheckedGrip);
         Native.DeleteObject(Check);
+        Native.DeleteObject(Logo);
     }
 
-    private static nint Create(double scale, bool grip, bool check)
+    private static nint Create(double scale, bool grip, bool check) =>
+        Create(scale, pixels => MenuMark.Draw(grip, check, scale, SystemColor(Native.COLOR_GRAYTEXT), SystemColor(Native.COLOR_MENUTEXT), pixels));
+
+    private static nint Create(double scale, SpanAction draw)
     {
         int width = MenuMark.Width(scale), height = MenuMark.Height(scale);
         var info = new BitmapInfoHeader { Size = 40, Width = width, Height = -height, Planes = 1, BitCount = 32 };
         nint bitmap = Native.CreateDIBSection(0, info, 0, out uint* pixels, 0, 0);
-        if (bitmap != 0) MenuMark.Draw(grip, check, scale, SystemColor(Native.COLOR_GRAYTEXT), SystemColor(Native.COLOR_MENUTEXT), new(pixels, width * height));
+        if (bitmap != 0) draw(new(pixels, width * height));
         return bitmap;
     }
+
+    private delegate void SpanAction(Span<uint> pixels);
 
     /// <summary>A system color as 0xRRGGBB, Windows has the channels the other way round.</summary>
     private static uint SystemColor(int index)

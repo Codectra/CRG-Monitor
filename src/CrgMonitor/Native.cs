@@ -378,4 +378,22 @@ internal static unsafe partial class Native
     public static partial uint GetCurrentThreadId();
     [LibraryImport("kernel32")]
     public static partial nint GetModuleHandleW(nint name);
+
+    /// <summary>Opens a web page in the default browser of the user. False when Windows cannot.</summary>
+    public static bool OpenInBrowser(string url)
+    {
+        const uint ApartmentThreaded = 0x2, DisableOle1Dde = 0x4;
+        const int ShowNormal = 1;
+        // The shell may hand the page over through COM, which the thread does not use otherwise.
+        int com = CoInitializeEx(0, ApartmentThreaded | DisableOle1Dde);
+        try { return ShellExecuteW(0, "open", url, null, null, ShowNormal) > 32; }
+        finally { if (com >= 0) CoUninitialize(); }
+    }
+
+    [LibraryImport("shell32", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial nint ShellExecuteW(nint owner, string verb, string file, string? parameters, string? folder, int show);
+    [LibraryImport("ole32")]
+    private static partial int CoInitializeEx(nint reserved, uint flags);
+    [LibraryImport("ole32")]
+    private static partial void CoUninitialize();
 }

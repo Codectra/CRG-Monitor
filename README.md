@@ -48,6 +48,7 @@ Right-click the strip to open the menu.
 - **Red from:** the temperature at which an added sensor turns red.
 - **Width:** narrow leaves more room for icons on a small screen, wide has longer graphs. If the strip would take more than 40 % of the taskbar, it gets narrower by itself.
 - **Look, Graph type, Colors:** the picture at the top has every graph type and color set, the one below has all five looks.
+- **Support CRG Monitor:** opens the [Ko-fi page](https://ko-fi.com/codectra) of the project in your browser. The app itself sends nothing.
 
 <br clear="right">
 
@@ -129,6 +130,10 @@ A version that you build yourself offers the official updates too. If you do not
 | `docs/superpowers` | design notes, in Slovak |
 
 The translations were not checked by native speakers. Corrections are welcome, the menu texts are in [MenuTexts.cs](src/CrgMonitor.Core/MenuTexts.cs) and the installer messages in [CrgMonitor.iss](installer/CrgMonitor.iss).
+
+## Support
+
+CRG Monitor is free. If it is useful to you, you can buy the author a coffee on [Ko-fi](https://ko-fi.com/codectra). It helps to keep the app updated and to add more hardware.
 
 ## License
 
