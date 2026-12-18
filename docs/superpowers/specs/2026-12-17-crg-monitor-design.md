@@ -51,7 +51,7 @@ Dve veci sú dôležitejšie než čokoľvek iné:
   - spúšťanie s Windows,
   - podporu projektu: riadok s logom Codectra hneď nad ukončením otvorí stránku na Ko-fi v prehliadači, aplikácia sama nič neposiela,
   - ukončenie.
-- Pásik je na hlavnom monitore, prispôsobí sa svetlej aj tmavej téme a pri aplikácii na celú obrazovku sa skryje.
+- Pásik je na hlavnom monitore, prispôsobí sa svetlej aj tmavej téme a pri aplikácii na celú obrazovku sa skryje. Keď sa potom Windows vráti panel úloh navrch, aj cez pásik, pásik sa do pol sekundy postaví znova tesne pred neho.
 - Nastavenia sa pamätajú pre každého používateľa Windows.
 
 ## Čo robiť nebude

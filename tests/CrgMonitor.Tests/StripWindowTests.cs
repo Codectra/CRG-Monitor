@@ -45,6 +45,20 @@ public class StripWindowTests
     }
 
     [Fact]
+    public void The_strip_gets_back_in_front_of_a_taskbar_that_covered_it()
+    {
+        using var taskbar = new FakeTaskbar();
+        using var strip = new RunningStrip(new());
+        RunningStrip.WaitUntil(() => IsNextToTheTray(strip, taskbar) && taskbar.IsBehind(strip.Window));
+
+        taskbar.Cover(strip.Window);
+        Assert.False(taskbar.IsBehind(strip.Window));
+        RunningStrip.WaitUntil(() => taskbar.IsBehind(strip.Window), seconds: 2);
+        Assert.True(IsNextToTheTray(strip, taskbar));
+        AssertNoErrors();
+    }
+
+    [Fact]
     public void The_strip_waits_for_a_taskbar_that_starts_later()
     {
         using var taskbar = new FakeTaskbar();

@@ -140,6 +140,8 @@ internal static unsafe partial class Native
     public const uint WS_POPUP = 0x80000000, WS_EX_TOPMOST = 0x8, WS_EX_TOOLWINDOW = 0x80, WS_EX_LAYERED = 0x80000, WS_EX_NOACTIVATE = 0x8000000;
     public const uint WS_CAPTION = 0xC00000;
     public const int GWL_STYLE = -16, SW_HIDE = 0, SW_SHOWNOACTIVATE = 4;
+    public const uint GW_HWNDPREV = 3, SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOACTIVATE = 0x10;
+    public const nint HWND_TOPMOST = -1;
     public const uint ULW_ALPHA = 2;
     public const uint MF_STRING = 0, MF_GRAYED = 0x1, MF_CHECKED = 0x8, MF_POPUP = 0x10, MF_SEPARATOR = 0x800, MFT_RADIOCHECK = 0x200, MF_BYPOSITION = 0x400;
     public const int COLOR_MENUTEXT = 7, COLOR_GRAYTEXT = 17, IDC_ARROW = 32512, IDC_HAND = 32649;
@@ -175,6 +177,11 @@ internal static unsafe partial class Native
     [LibraryImport("user32")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool GetWindowRect(nint hwnd, out Rect rect);
+    [LibraryImport("user32")]
+    public static partial nint GetWindow(nint hwnd, uint command);
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SetWindowPos(nint hwnd, nint insertAfter, int x, int y, int width, int height, uint flags);
     [LibraryImport("user32")]
     public static partial uint GetDpiForWindow(nint hwnd);
     [LibraryImport("user32")]
