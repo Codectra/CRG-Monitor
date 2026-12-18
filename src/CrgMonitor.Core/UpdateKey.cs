@@ -6,5 +6,5 @@ namespace CrgMonitor.Core;
 /// </summary>
 public static class UpdateKey
 {
-    public const string Public = "";
+    public const string Public = "TeuE0+qAm7Sf5eTGCA7F+m+ot8Ia3DX8T5cRWiHtRrv1ImHMkFmiZb4Tdfj2phYZRSof5Bk+51Lmbjgc3ADrWw==";
 }
