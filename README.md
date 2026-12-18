@@ -6,6 +6,7 @@
 [![Coverage](https://github.com/Codectra/CRG-Monitor/blob/badges/coverage.svg?raw=true)](https://github.com/Codectra/CRG-Monitor/actions/workflows/tests.yml)
 [![Release](https://github.com/Codectra/CRG-Monitor/blob/badges/release.svg?raw=true)](https://github.com/Codectra/CRG-Monitor/releases/latest)
 [![Downloads](https://github.com/Codectra/CRG-Monitor/blob/badges/downloads.svg?raw=true)](https://github.com/Codectra/CRG-Monitor/releases)
+[![Support: Ko-fi](docs/images/support.svg)](https://ko-fi.com/codectra)
 
 The load and temperature of the CPU, GPU, RAM and drive, right on the taskbar of Windows 10 and 11.
 
@@ -96,7 +97,9 @@ The translations were not checked by native speakers. Corrections in [MenuTexts.
 
 ## Support
 
-CRG Monitor is free. If you like it, you can buy the author a coffee on [Ko-fi](https://ko-fi.com/codectra).
+CRG Monitor is free. If you like it, you can buy the author a coffee:
+
+[![Support: Ko-fi](docs/images/support.svg)](https://ko-fi.com/codectra)
 
 ## License
 
