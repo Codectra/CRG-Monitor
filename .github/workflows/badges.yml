@@ -1,0 +1,52 @@
+name: Badges
+
+# Release, Downloads and Stars for the README, drawn into the branch badges. Tests and Coverage come from tests.yml.
+on:
+  release:
+    types: [published]
+  # Someone starred the repository.
+  watch:
+    types: [started]
+  # Downloads change without any event.
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/badges.yml
+      - .github/badge.ps1
+      - .github/publish-badges.ps1
+
+permissions:
+  contents: write
+
+# tests.yml writes into the same branch.
+concurrency:
+  group: badges
+  cancel-in-progress: false
+
+jobs:
+  badges:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Publish the badges of the releases
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $repository = $env:GITHUB_REPOSITORY
+          $release = gh api "repos/$repository/releases/latest" --jq .tag_name 2>$null
+          if ($LASTEXITCODE -or -not $release) { $release = 'none' }
+          # Only the installer counts: every installed copy downloads update.txt once a day.
+          $downloads = (gh api --paginate "repos/$repository/releases" --jq '.[].assets[] | select(.name == "CrgMonitorSetup.exe") | .download_count' | Measure-Object -Sum).Sum
+          if ($LASTEXITCODE) { throw 'GitHub did not list the releases.' }
+          $stars = gh api "repos/$repository" --jq .stargazers_count
+          if ($LASTEXITCODE) { throw 'GitHub did not give the number of stars.' }
+          New-Item -ItemType Directory new | Out-Null
+          ./.github/badge.ps1 -Label Release -Value $release -Color 0a7f8f -Path new/release.svg
+          ./.github/badge.ps1 -Label Downloads -Count ([long] $downloads) -Color 1f6feb -Path new/downloads.svg
+          ./.github/badge.ps1 -Label Stars -Count ([long] $stars) -Color d4761c -Path new/stars.svg
+          ./.github/publish-badges.ps1 -Folder new

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 /// <summary>The badges at the top of the README, which the repository draws itself.</summary>
@@ -159,6 +160,18 @@ public class BadgeTests
         string head = remote.Head;
         Assert.Contains("unchanged", remote.Publish(("stars.svg", "12")));
         Assert.Equal(head, remote.Head);
+    }
+
+    /// <summary>A badge in the README that no workflow draws would stay a broken picture.</summary>
+    [Fact]
+    public void Every_badge_in_the_readme_is_drawn_by_a_workflow()
+    {
+        string readme = File.ReadAllText(Path.Combine(Repository.Folder, "README.md"));
+        string[] badges = Regex.Matches(readme, @"blob/badges/([\w-]+)\.svg\?raw=true").Select(match => match.Groups[1].Value).ToArray();
+        Assert.Equal(["tests", "coverage", "release", "downloads"], badges);
+        string workflows = string.Join('\n', Directory.GetFiles(Path.Combine(Repository.Folder, ".github", "workflows")).Select(File.ReadAllText));
+        // Stars is drawn from the start, the README shows it once there are some.
+        Assert.All([.. badges, "stars"], badge => Assert.Matches($@"badge\.ps1 .*\b{badge}\.svg", workflows));
     }
 
     [Theory]
