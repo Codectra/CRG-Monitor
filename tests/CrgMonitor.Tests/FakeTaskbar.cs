@@ -47,7 +47,8 @@ internal sealed unsafe partial class FakeTaskbar : IDisposable
     {
         nint instance = Native.GetModuleHandleW(0);
         (TrayCorner, BarHeight) = (new(Left + 2500, Top), height);
-        _bar = Native.CreateWindowExW(Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE, ClassName, "", Native.WS_POPUP, Left, Top, Width, height, 0, 0, instance, 0);
+        // Always on top, like the real one.
+        _bar = Native.CreateWindowExW(Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOPMOST, ClassName, "", Native.WS_POPUP, Left, Top, Width, height, 0, 0, instance, 0);
         _tray = Native.CreateWindowExW(0, "TrayNotifyWnd", "", 0x50000000, 2500, 0, 500, height, _bar, 0, instance, 0); // child, visible
         Native.ShowWindow(_bar, Native.SW_SHOWNOACTIVATE);
     });
@@ -59,6 +60,17 @@ internal sealed unsafe partial class FakeTaskbar : IDisposable
     });
 
     public void Show(bool visible) => Do(() => Native.ShowWindow(_bar, visible ? Native.SW_SHOWNOACTIVATE : Native.SW_HIDE));
+
+    /// <summary>What Windows does when a video on the whole screen gets smaller: the taskbar goes back on top, over the strip.</summary>
+    public void Cover(nint window) => Do(() => Native.SetWindowPos(window, _bar, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE));
+
+    /// <summary>True when the window is in front of the taskbar.</summary>
+    public bool IsBehind(nint window)
+    {
+        for (nint above = Native.GetWindow(_bar, Native.GW_HWNDPREV); above != 0; above = Native.GetWindow(above, Native.GW_HWNDPREV))
+            if (above == window) return true;
+        return false;
+    }
 
     /// <summary>What happens when Explorer crashes.</summary>
     public void Destroy() => Do(() => Native.DestroyWindow(_bar));

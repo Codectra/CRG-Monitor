@@ -182,6 +182,19 @@ internal sealed unsafe class StripWindow
             if (!visible) Native.ShowWindow(_strip, Native.SW_HIDE);
         }
         if (changed) Redraw();
+        if (_visible) KeepInFrontOf(taskbar);
+    }
+
+    /// <summary>
+    /// After a video on the whole screen Windows puts the taskbar back on top, also over the strip, which then cannot be seen.
+    /// The strip goes right in front of the taskbar again, not over other windows that are always on top.
+    /// </summary>
+    private void KeepInFrontOf(nint taskbar)
+    {
+        nint justAbove = Native.GetWindow(taskbar, Native.GW_HWNDPREV);
+        for (nint above = justAbove; above != 0; above = Native.GetWindow(above, Native.GW_HWNDPREV))
+            if (above == _strip) return;
+        Native.SetWindowPos(_strip, justAbove == 0 ? Native.HWND_TOPMOST : justAbove, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
     }
 
     private void CreateStrip(nint taskbar)
