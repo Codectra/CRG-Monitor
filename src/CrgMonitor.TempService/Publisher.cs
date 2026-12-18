@@ -42,10 +42,20 @@ internal sealed unsafe class Publisher : IDisposable
             }
             long now = Environment.TickCount64;
             var values = new Temperatures(_cpu.Read(now), _ram.Read(now), _board.Read(now), _ram.Modules.BySlot, _board.Sources);
-            TemperatureFrame.Write(frame, values, Environment.TickCount64);
+            TemperatureFrame.Write(frame, values, Environment.TickCount64, State(values));
         }
         while (!stop.WaitOne(intervalMs));
         TemperatureFrame.Write(frame, default, Environment.TickCount64);
+    }
+
+    /// <summary>The chips on the board and a line for each part that has no temperature, with the reason when it is known.</summary>
+    private ServiceState State(Temperatures values)
+    {
+        var lines = new List<string>(3);
+        if (values.Cpu is null) lines.Add("CPU: " + (_cpu.Problem ?? "no temperature."));
+        if (values.Ram is null) lines.Add("RAM: " + (_ram.Problem ?? "no sensor found."));
+        if (values.Board is null) lines.Add("Board: " + (_board.Problem ?? "no sensors found."));
+        return new(_board.ChipIds.ToArray(), string.Join('\n', lines));
     }
 
     public void Dispose()
