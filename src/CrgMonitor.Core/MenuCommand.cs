@@ -6,7 +6,7 @@ namespace CrgMonitor.Core;
 /// </summary>
 public static class MenuCommand
 {
-    public const int Temperatures = 1, Autostart = 2, Exit = 3, CheckForUpdates = 4, Update = 5, Version = 6, Support = 7;
+    public const int Temperatures = 1, Autostart = 2, Exit = 3, CheckForUpdates = 4, Update = 5, Version = 6, Support = 7, Report = 8;
     /// <summary>The first number of each group.</summary>
     public const int Refresh = 10, Style = 20, Theme = 30, Graph = 40, Width = 50, Language = 60, Add = 500;
     /// <summary>What can be done with an item of the strip, for use with <see cref="Entry"/>.</summary>

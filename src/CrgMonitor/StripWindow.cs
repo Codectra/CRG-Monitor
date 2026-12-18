@@ -300,6 +300,15 @@ internal sealed unsafe class StripWindow
         finally { _asking = false; }
     }
 
+    /// <summary>The report about the computer, with the temperatures the strip shows now.</summary>
+    private void ShowReport()
+    {
+        var texts = MenuTexts.For(_settings.Language);
+        _asking = true;
+        try { ReportDialog.Show(_controller, texts, PcReport.Build(PcFactsReader.Read(_snapshot.Sensors))); }
+        finally { _asking = false; }
+    }
+
     private void Execute(int command, SensorReading[] sensors)
     {
         switch (command)
@@ -315,6 +324,9 @@ internal sealed unsafe class StripWindow
                 return;
             case MenuCommand.Support:
                 SupportPage.Open();
+                return;
+            case MenuCommand.Report:
+                ShowReport();
                 return;
         }
         if (!MenuCommand.Apply(_settings, command, sensors, AskName, out string? outdated)) return;

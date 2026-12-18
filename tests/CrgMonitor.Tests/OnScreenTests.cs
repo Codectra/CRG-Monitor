@@ -49,6 +49,35 @@ public partial class OnScreenTests
     }
 
     [ServerFact]
+    public void The_details_of_the_pc_can_be_copied()
+    {
+        using var taskbar = new FakeTaskbar();
+        using var strip = new RunningStrip(new());
+        OpenMenu(strip);
+        Choose(strip, fromBottom: 3); // About this PC, above the version, Support CRG Monitor and Exit
+        RunningStrip.WaitUntil(() => strip.Find(DialogClass) is not 0 and var dialog && Native.IsWindowVisible(dialog));
+        nint window = strip.Find(DialogClass);
+        Native.PostMessageW(window, Native.WM_COMMAND, ReportDialog.CopyId, 0);
+        RunningStrip.WaitUntil(() => ClipboardText() is { } text && text.StartsWith("CRG Monitor ", StringComparison.Ordinal) && text.Contains("\r\nCPU: "));
+        Native.PostMessageW(window, Native.WM_COMMAND, ReportDialog.CloseId, 0);
+        RunningStrip.WaitUntil(() => strip.Find(DialogClass) == 0);
+    }
+
+    private static unsafe string? ClipboardText()
+    {
+        if (!Native.OpenClipboard(0)) return null;
+        try
+        {
+            nint memory = GetClipboardData(Native.CF_UNICODETEXT);
+            char* text = memory == 0 ? null : (char*)Native.GlobalLock(memory);
+            if (text == null) return null;
+            try { return new string(text); }
+            finally { Native.GlobalUnlock(memory); }
+        }
+        finally { Native.CloseClipboard(); }
+    }
+
+    [ServerFact]
     public void One_click_in_the_menu_starts_the_update()
     {
         var started = new List<string>();
@@ -127,4 +156,6 @@ public partial class OnScreenTests
     private static partial int GetMenuItemCount(nint menu);
     [LibraryImport("user32")]
     private static partial uint GetMenuState(nint menu, int item, uint flags);
+    [LibraryImport("user32")]
+    private static partial nint GetClipboardData(uint format);
 }
