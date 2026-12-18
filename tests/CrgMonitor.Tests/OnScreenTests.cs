@@ -86,7 +86,7 @@ public partial class OnScreenTests
         nint message = OwnedDialog(report);
         char* text = stackalloc char[256];
         Assert.Equal(MenuTexts.For(Language.English).CopyFailed, new string(text, 0, (int)Native.GetDlgItemTextW(message, MessageTextId, text, 256)));
-        Native.PostMessageW(message, Native.WM_COMMAND, OkId, 0);
+        Native.PostMessageW(message, Native.WM_COMMAND, CancelId, 0); // the only button, OK, has the number of Cancel and ignores the one of OK
         RunningStrip.WaitUntil(() => OwnedDialog(report) == 0);
 
         Native.PostMessageW(report, Native.WM_COMMAND, ReportDialog.CopyId, 0); // the clipboard is free again
