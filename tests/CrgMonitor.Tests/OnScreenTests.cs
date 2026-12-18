@@ -121,36 +121,18 @@ public partial class OnScreenTests
     [ServerFact]
     public void Experiment_menu_on_windows_10()
     {
+        // The fixed tests, 15 times each, with the code as it is on main.
         var lines = new List<string>();
-        // Exactly like the real test, without any waiting. The last one is the behaviour before #14.
-        foreach (var (keep, topmost) in new[] { (true, true), (false, true), (true, false), (false, false) })
+        foreach (var (name, test) in new (string, Action)[] { ("update", () => One_click_in_the_menu_starts_the_update()), ("exit", () => The_menu_opens_on_a_right_click_and_its_last_item_ends_the_program()) })
         {
-            StripWindow.DisableKeep = !keep;
-            FakeTaskbar.Topmost = topmost;
-            int ok = 0, raisesInRun = 0;
+            int ok = 0;
             var notes = new List<string>();
             for (int i = 0; i < 15; i++)
             {
-                var started = new List<string>();
-                using var taskbar = new FakeTaskbar();
-                using var strip = new RunningStrip(new(), new(argument => { started.Add(argument); return 0; }, () => new(1, 1, 0), Native.GetTickCount64()));
-                int raises = StripWindow.Raises;
-                StripWindow.LastCommand = -2;
-                OpenMenu(strip);
-                bool behindOpen = !taskbar.IsBehind(strip.Window);
-                Press(strip, Up);
-                Press(strip, Up);
-                Press(strip, Up);
-                Press(strip, Enter);
-                string foreground = ClassOf(Native.GetForegroundWindow());
-                var time = System.Diagnostics.Stopwatch.StartNew();
-                while (started.Count == 0 && time.Elapsed.TotalSeconds < 4) Thread.Sleep(10);
-                raisesInRun += StripWindow.Raises - raises;
-                if (started.Count > 0) ok++;
-                else notes.Add($"#{i} behind at open {behindOpen}, foreground {foreground}, raises {StripWindow.Raises - raises}, command {StripWindow.LastCommand}, menu open now {strip.Find(MenuClass) != 0}");
-                if (strip.Find(MenuClass) != 0) { Press(strip, Escape); Thread.Sleep(200); }
+                try { test(); ok++; }
+                catch (Exception e) { notes.Add($"#{i} {e.Message.Split('\n')[0]}"); }
             }
-            lines.Add($"keep in front {keep}, topmost taskbar {topmost}: {ok}/15 started, raises {raisesInRun}. {string.Join(" | ", notes)}");
+            lines.Add($"{name}: {ok}/15 passed. {string.Join(" | ", notes)}");
         }
         Assert.Fail(string.Join("\n", lines));
     }
