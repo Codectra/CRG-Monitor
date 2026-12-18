@@ -74,16 +74,33 @@ public partial class OnScreenTests
         nint report = strip.Find(DialogClass);
 
         // The user pastes the text into the browser and the report stays open behind it.
+        string before = Front();
         nint browser = taskbar.OpenOtherProgram();
-        RunningStrip.WaitUntil(() => Native.GetForegroundWindow() == browser);
+        WaitUntilInFront(browser, $"The other program (before it: {before})");
         Native.PostMessageW(strip.Window, Native.WM_RBUTTONUP, 0, 0);
-        RunningStrip.WaitUntil(() => Native.GetForegroundWindow() == report);
+        WaitUntilInFront(report, "The report");
 
         Native.PostMessageW(report, Native.WM_COMMAND, ReportDialog.CloseId, 0);
         RunningStrip.WaitUntil(() => strip.Find(DialogClass) == 0);
         OpenMenu(strip); // and the menu opens again
         Press(strip, Escape);
         RunningStrip.WaitUntil(() => strip.Find(MenuClass) == 0);
+    }
+
+    private static void WaitUntilInFront(nint window, string what)
+    {
+        try { RunningStrip.WaitUntil(() => Native.GetForegroundWindow() == window); }
+        catch (Exception e) when (e is not OutOfMemoryException) { Assert.Fail($"{what} 0x{window:X} did not get in front, now {Front()}."); }
+    }
+
+    /// <summary>Which window is in front, for the message of a failed test.</summary>
+    private static unsafe string Front()
+    {
+        nint window = Native.GetForegroundWindow();
+        char* name = stackalloc char[64];
+        int length = window == 0 ? 0 : Native.GetClassNameW(window, name, 64);
+        Native.GetWindowThreadProcessId(window, out uint process);
+        return $"0x{window:X} {new string(name, 0, length)} of process {process} is in front, the tests are {Environment.ProcessId}";
     }
 
     private static unsafe string? ClipboardText()
