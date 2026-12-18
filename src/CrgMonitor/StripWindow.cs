@@ -182,12 +182,12 @@ internal sealed unsafe class StripWindow
             if (!visible) Native.ShowWindow(_strip, Native.SW_HIDE);
         }
         if (changed) Redraw();
-        if (_visible && !(SkipWhileMenuOpen && _menuOpen)) KeepInFrontOf(taskbar);
+        if (_visible && !DisableKeep && !(SkipWhileMenuOpen && _menuOpen)) KeepInFrontOf(taskbar);
     }
 
     // Experiment only.
     internal static int Raises;
-    internal static volatile bool SkipWhileMenuOpen;
+    internal static volatile bool SkipWhileMenuOpen, DisableKeep;
     internal static volatile int LastCommand = -2;
     private bool _menuOpen;
 
