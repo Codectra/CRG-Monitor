@@ -341,6 +341,16 @@ public class ServiceTests
         Assert.Equal(ModuleResult.Unavailable, module.Execute("ioctl_read_smn\0"u8, [0], new ulong[1]));
     }
 
+    [Fact]
+    public void A_module_file_that_cannot_be_read_takes_away_only_its_own_sensor()
+    {
+        // For example an antivirus took it away. The other modules and the service must keep working.
+        using var module = new PawnIoModule("No such module.bin", null, folder: "No such folder");
+        Assert.False(module.IsAvailable);
+        Assert.Equal("Module No such module.bin cannot be read.", module.Problem);
+        Assert.Equal(ModuleResult.Unavailable, module.Execute("ioctl_read_smn\0"u8, [0], new ulong[1]));
+    }
+
     [Theory]
     [InlineData("AMD", 0x00B40F40, 0x00, CpuKind.Ryzen)]          // Ryzen 9000
     [InlineData("AMD", 0x00A60F12, 0x00, CpuKind.Ryzen)]          // Ryzen 7000

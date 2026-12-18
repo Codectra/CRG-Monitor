@@ -42,6 +42,7 @@ internal sealed unsafe class PawnIoModule(string fileName, string? lockName, str
 
     private nint _handle;
     private long _nextOpen;
+    private byte[]? _module;
 
     public string FileName => fileName;
 
@@ -101,6 +102,13 @@ internal sealed unsafe class PawnIoModule(string fileName, string? lockName, str
             Problem = "The bus lock could not be created.";
             return false;
         }
+        // An antivirus may take the file away or hold it for a moment. Then only this module is missing, the service goes on.
+        try { _module ??= File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, fileName)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Problem = $"Module {fileName} cannot be read.";
+            return false;
+        }
         string libraryPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), folder, "PawnIOLib.dll");
         if (s_library == 0 && !NativeLibrary.TryLoad(libraryPath, out s_library))
         {
@@ -116,9 +124,8 @@ internal sealed unsafe class PawnIoModule(string fileName, string? lockName, str
             return false;
         }
         _handle = handle;
-        byte[] module = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, fileName));
-        fixed (byte* blob = module)
-            result = ((delegate* unmanaged<nint, byte*, nuint, int>)NativeLibrary.GetExport(s_library, "pawnio_load"))(_handle, blob, (nuint)module.Length);
+        fixed (byte* blob = _module)
+            result = ((delegate* unmanaged<nint, byte*, nuint, int>)NativeLibrary.GetExport(s_library, "pawnio_load"))(_handle, blob, (nuint)_module.Length);
         if (result >= 0) return true;
         Problem = $"Module {fileName} cannot be used on this computer, code 0x{result:X8}.";
         Close();
