@@ -57,6 +57,7 @@ Confirm-That 'the files are gone' { -not (Test-Path $folder) }
 Confirm-That 'the settings are gone' { -not (Test-Path $data) }
 Confirm-That 'nothing starts with Windows' { -not (Get-ItemProperty $run).CrgMonitor }
 Confirm-That 'PawnIO is removed when asked' { -not (Test-Path $pawnIo) }
+Get-Content artifacts\uninstall.log | Select-String 'PawnIO uninstall' | Out-Host
 if (Test-Path $pawnIo) {
     Get-Content artifacts\uninstall.log | Select-String 'PawnIO|rror|Parameter|Command line' | Out-Host
     Get-ChildItem (Split-Path $pawnIo) | Out-Host

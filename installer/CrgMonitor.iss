@@ -153,6 +153,7 @@ const
   ErrorServiceExists = 1073;
   ErrorServiceRunning = 1056;
   ErrorRestartRequired = 3010;
+  ErrorSharingViolation = 32;
   // Remembers that PawnIO came with CRG Monitor, so that the uninstaller can offer to remove it. Updates keep it.
   OurKey = 'Software\Codectra\CRG Monitor';
 
@@ -323,12 +324,19 @@ begin
     Result := MsgBox(CustomMessage('RemovePawnIo'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
 end;
 
+// Right after the service has stopped, a file of PawnIO can be in use for a few more seconds. Its uninstaller then ends
+// with a sharing violation and changes nothing, so it is tried again.
 procedure UninstallPawnIo;
 var
-  Code: Integer;
+  Code, Attempt: Integer;
 begin
-  if not Exec(ExpandConstant('{commonpf64}\PawnIO\uninstall.exe'), '-uninstall -silent', '', SW_HIDE, ewWaitUntilTerminated, Code) then Code := -1;
-  Log(Format('PawnIO uninstall: %d', [Code]));
+  for Attempt := 1 to 10 do
+  begin
+    if not Exec(ExpandConstant('{commonpf64}\PawnIO\uninstall.exe'), '-uninstall -silent', '', SW_HIDE, ewWaitUntilTerminated, Code) then Code := -1;
+    Log(Format('PawnIO uninstall, attempt %d: %d', [Attempt, Code]));
+    if Code <> ErrorSharingViolation then Break;
+    Sleep(2000);
+  end;
   if Code = ErrorRestartRequired then RestartWanted := True;
 end;
 
