@@ -115,6 +115,7 @@ This runs the tests and creates `artifacts\CrgMonitorSetup.exe`. Without Inno Se
 2. Change the version in `Directory.Build.props` and merge it.
 3. Run `.\build.ps1` and then `installer\sign-update.ps1`, which asks for the password and creates `artifacts\update.txt`.
 4. Create a release with the tag `v` and the version, for example `v1.1.0`, and add `CrgMonitorSetup.exe` and `update.txt` to it.
+5. For winget, run `installer\winget-manifest.ps1`, which describes the release in `artifacts\winget`, and after the release is public `installer\winget-submit.ps1`. It checks that the installer in the release is the described one and opens a pull request at [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) from the account that `gh` is signed in to. The first time a bot asks you to agree to the Contributor License Agreement of Microsoft there. Every version needs its own pull request.
 
 A version that you build yourself offers the official updates too. If you do not want that, empty the key in `UpdateKey.cs`.
 
@@ -126,7 +127,7 @@ A version that you build yourself offers the official updates too. If you do not
 | `src/CrgMonitor.TempService` | the temperature service |
 | `src/CrgMonitor.Core` | layout, colors, settings and sensor decoding without Windows calls |
 | `tests` | tests of all three parts. They use a pretend driver and a pretend taskbar, so they change nothing on your computer |
-| `installer` | the installer script, its check, which runs only on the clean computers of GitHub Actions, and the scripts that sign updates |
+| `installer` | the installer script, its check, which runs only on the clean computers of GitHub Actions, and the scripts that sign updates and describe them for winget |
 | `docs/superpowers` | design notes, in Slovak |
 
 The translations were not checked by native speakers. Corrections are welcome, the menu texts are in [MenuTexts.cs](src/CrgMonitor.Core/MenuTexts.cs) and the installer messages in [CrgMonitor.iss](installer/CrgMonitor.iss).

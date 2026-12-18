@@ -32,6 +32,9 @@ jobs:
         run: ./.github/coverage.ps1 TestResults
       - name: Build the programs and the installer
         run: ./build.ps1 -SkipTests
+      - name: Describe the release for winget
+        if: matrix.os == 'windows-latest'
+        run: ./installer/winget-manifest.ps1
       - name: Install, reinstall and remove the program
         run: ./installer/test-install.ps1
       - name: Update the program from a pretend server
