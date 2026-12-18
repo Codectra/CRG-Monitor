@@ -3,7 +3,8 @@ using CrgMonitor.Core;
 namespace CrgMonitor;
 
 /// <param name="Sensors">Every temperature that can be read right now.</param>
-internal sealed record Snapshot(double? CpuLoad, double? GpuLoad, double? RamLoad, SensorReading[] Sensors)
+/// <param name="Gpu">The name of the graphics whose load and temperature are measured.</param>
+internal sealed record Snapshot(double? CpuLoad, double? GpuLoad, double? RamLoad, SensorReading[] Sensors, string? Gpu = null)
 {
     public double? Temperature(string id)
     {
@@ -94,12 +95,12 @@ internal sealed unsafe class Sampler : IDisposable
 
     private Snapshot Sample()
     {
-        (double? Load, double? Temperature) gpu = default;
+        (double? Load, double? Temperature, string? Name) gpu = default;
         Guard(() => { gpu = _gpu.Read(); return null; });
         Temperatures service = default;
         Guard(() => { service = ReadService(); return null; });
         Guard(() => { _disks.Update(Environment.TickCount64); return null; });
-        return new(Guard(ReadCpu), gpu.Load, Guard(ReadRam), SensorId.Collect(service, gpu.Temperature, _disks.Last));
+        return new(Guard(ReadCpu), gpu.Load, Guard(ReadRam), SensorId.Collect(service, gpu.Temperature, _disks.Last), gpu.Name);
     }
 
     private static double? Guard(Func<double?> read)

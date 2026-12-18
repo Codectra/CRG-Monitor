@@ -120,6 +120,51 @@ public class TemperatureTests
     }
 
     [Fact]
+    public void The_state_of_the_service_travels_with_the_temperatures()
+    {
+        var frame = new byte[TemperatureFrame.Size];
+        TemperatureFrame.Write(frame, new(50, 40), 1000, new([0xD441, 0x8689], "RAM: no sensor found."));
+        var state = TemperatureFrame.ReadState(frame, 1000);
+        Assert.Equal([0xD441, 0x8689], state!.ChipIds);
+        Assert.Equal("RAM: no sensor found.", state.Text);
+        Assert.Equal(new(50, 40), TemperatureFrame.Read(frame, 1000));
+        Assert.Null(TemperatureFrame.ReadState(frame, 6001));
+    }
+
+    [Fact]
+    public void A_frame_without_a_state_reads_as_an_older_service()
+    {
+        var page = new byte[4096]; // the app maps whole pages, the part an older service does not write stays zero
+        TemperatureFrame.Write(page, new(50, 40), 1000);
+        Assert.Null(TemperatureFrame.ReadState(page, 1000));
+        Assert.Equal(new(50, 40), TemperatureFrame.Read(page, 1000));
+        Assert.Null(TemperatureFrame.ReadState(new byte[4], 1000));
+    }
+
+    [Fact]
+    public void The_state_comes_after_everything_older_apps_read()
+    {
+        const int olderAppsRead = 112; // the size of the frame before the state was added
+        byte[] with = new byte[TemperatureFrame.Size], without = new byte[TemperatureFrame.Size];
+        var values = new Temperatures(50, 40, new double?[BoardSensors.Count], new double?[RamSensors.SlotCount], new byte[BoardSensors.Count]);
+        TemperatureFrame.Write(with, values, 1000, new([0xD441], "CPU: no temperature."));
+        TemperatureFrame.Write(without, values, 1000);
+        Assert.Equal(without[..olderAppsRead], with[..olderAppsRead]);
+        Assert.InRange(TemperatureFrame.Size, olderAppsRead + 1, 4096);
+    }
+
+    [Fact]
+    public void A_long_text_is_cut_between_letters()
+    {
+        var frame = new byte[TemperatureFrame.Size];
+        TemperatureFrame.Write(frame, new(50, 40), 1000, new([], new string('é', 1000)));
+        string text = TemperatureFrame.ReadState(frame, 1000)!.Text;
+        Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(text), 398, 400);
+        Assert.DoesNotContain('�', text);
+        Assert.EndsWith("é", text);
+    }
+
+    [Fact]
     public void Frame_carries_the_board_sensors_and_memory_slots()
     {
         var frame = new byte[TemperatureFrame.Size];

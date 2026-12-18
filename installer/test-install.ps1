@@ -15,7 +15,6 @@ Confirm-Works
 Confirm-That 'the service cannot be put into another folder' { -not (Test-Path C:\Elsewhere) -and (Get-CimInstance Win32_Service -Filter "Name='CrgMonitorTemp'").PathName -eq "`"$folder\CrgMonitorTemp.exe`"" }
 Confirm-That 'PawnIO is installed' { Test-Path $pawnIo }
 Confirm-That 'the installer remembers that PawnIO came with it' { (Get-ItemProperty $ours -ErrorAction SilentlyContinue).PawnIO -eq 'installed' }
-& "$folder\CrgMonitorTemp.exe" --once
 
 Write-Host '== Installation over a running program'
 $before = (Get-Process CrgMonitor).Id
@@ -72,4 +71,4 @@ if ($failed) {
     Get-Content artifacts\install.log | Select-String 'PawnIO|sc\.exe|net\.exe|taskkill|rror' | Select-Object -First 60
     throw 'The installer does not work as it should.'
 }
-exit 0 # not the code of the last program, for example of --once on a computer without sensors
+exit 0 # not the code of the last program that ran

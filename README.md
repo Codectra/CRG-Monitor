@@ -66,7 +66,7 @@ A value that cannot be read shows `–`, never a made-up number. Not supported: 
 | **Notebook**<br>Windows 11 | Intel Core i9-14900HX, NVIDIA GeForce RTX 5070 Laptop and Intel UHD Graphics, 32 GB memory, NVMe drive | Everything&nbsp;works |
 | **Notebook MSI GE72 2QF Apache Pro**<br>Windows 10 Pro 22H2 | Intel Core i7-5700HQ, NVIDIA GeForce GTX 970M, DDR3L memory | Everything&nbsp;works |
 
-Tried it on other hardware? [Tell us](../../issues), also when it works.
+Tried it on other hardware? [Tell us](../../issues), also when it works. Right-click the strip, choose **About this PC** and then **Copy**, and paste the text into the issue. It holds no names and no serial numbers.
 
 ## How it works
 

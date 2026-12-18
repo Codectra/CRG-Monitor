@@ -73,7 +73,7 @@ public partial class StripMenuTests
     public void Every_enabled_row_does_something_and_a_chosen_one_is_then_checked()
     {
         // The window itself handles these, they change no settings.
-        foreach (var item in Read(WithDisk()).SelectMany(item => item.Leaves).Where(item => item.Enabled && item.Command is not (MenuCommand.Autostart or MenuCommand.Exit or MenuCommand.Support)))
+        foreach (var item in Read(WithDisk()).SelectMany(item => item.Leaves).Where(item => item.Enabled && item.Command is not (MenuCommand.Autostart or MenuCommand.Exit or MenuCommand.Support or MenuCommand.Report)))
         {
             var settings = WithDisk();
             Assert.True(MenuCommand.Apply(settings, item.Command, Sensors, (_, name) => name + "!", out _), item.Text);
@@ -137,6 +137,17 @@ public partial class StripMenuTests
     public void Shows_whether_the_program_starts_with_windows(bool autostart) =>
         Assert.Equal(autostart, Read(new(), autostart: autostart).Single(row => row.Command == MenuCommand.Autostart).IsChecked);
 
+    [Theory]
+    [MemberData(nameof(Languages))]
+    public void The_details_of_the_pc_are_offered_in_every_language_right_above_the_version(Language language)
+    {
+        var rows = Read(new() { Language = language });
+        var row = rows.Single(row => row.Command == MenuCommand.Report);
+        Assert.Equal(MenuTexts.For(language).PcDetails, row.Text);
+        Assert.True(row.Enabled);
+        Assert.Equal(MenuCommand.Version, rows[rows.IndexOf(row) + 1].Command);
+    }
+
     [Fact]
     public void The_running_version_is_always_there_and_does_nothing()
     {
@@ -151,7 +162,7 @@ public partial class StripMenuTests
     public void A_new_version_is_offered_in_bold_right_under_the_running_one(Language language)
     {
         var rows = ReadWithUpdate(language);
-        Assert.Equal([MenuCommand.CheckForUpdates, MenuCommand.Version, MenuCommand.Update, MenuCommand.Support, MenuCommand.Exit], rows.TakeLast(5).Select(row => row.Command));
+        Assert.Equal([MenuCommand.CheckForUpdates, MenuCommand.Report, MenuCommand.Version, MenuCommand.Update, MenuCommand.Support, MenuCommand.Exit], rows.TakeLast(6).Select(row => row.Command));
         Assert.Contains("1.10.0", rows[^3].Text);
         Assert.DoesNotContain("{", rows[^3].Text);
         Assert.True(rows[^3].Enabled);

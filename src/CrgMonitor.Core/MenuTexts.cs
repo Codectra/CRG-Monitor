@@ -18,7 +18,7 @@ public sealed record MenuTexts(
     string Width, string Narrow, string NormalWidth, string Wide,
     string Refresh, string Autostart, string LanguageMenu, string Exit,
     string CheckForUpdates, string UpdateTo, string UpdateFailed,
-    string Support)
+    string Support, string PcDetails, string Copy, string Close)
 {
     public static string OwnName(Language language) => language switch
     {
@@ -84,7 +84,8 @@ public sealed record MenuTexts(
             "Šírka", "Úzka", "Normálna", "Široká",
             "Obnovovanie", "Spúšťať s Windows", "Jazyk (Language)", "Ukončiť",
             "Kontrolovať aktualizácie", "Aktualizovať na {0}", "Aktualizáciu sa nepodarilo stiahnuť. Skúste to neskôr.",
-            "Podporiť CRG Monitor"),
+            "Podporiť CRG Monitor",
+            "Údaje o počítači", "Kopírovať", "Zavrieť"),
         Language.Czech => new(
             "Zobrazit", "Číslo", "Graf", "Číslo i graf", "Posunout doleva", "Posunout doprava",
             "Přidat teplotu", "Přejmenovat…", "Odebrat", "Červená od", "Deska", "Název", "Zrušit",
@@ -95,7 +96,8 @@ public sealed record MenuTexts(
             "Šířka", "Úzká", "Normální", "Široká",
             "Obnovování", "Spouštět s Windows", "Jazyk (Language)", "Ukončit",
             "Kontrolovat aktualizace", "Aktualizovat na {0}", "Aktualizaci se nepodařilo stáhnout. Zkuste to později.",
-            "Podpořit CRG Monitor"),
+            "Podpořit CRG Monitor",
+            "Údaje o počítači", "Kopírovat", "Zavřít"),
         Language.Polish => new(
             "Pokaż", "Liczba", "Wykres", "Liczba i wykres", "Przesuń w lewo", "Przesuń w prawo",
             "Dodaj temperaturę", "Zmień nazwę…", "Usuń", "Czerwona od", "Płyta główna", "Nazwa", "Anuluj",
@@ -106,7 +108,8 @@ public sealed record MenuTexts(
             "Szerokość", "Wąska", "Normalna", "Szeroka",
             "Odświeżanie", "Uruchamiaj z Windows", "Język (Language)", "Zakończ",
             "Sprawdzaj aktualizacje", "Zaktualizuj do {0}", "Nie udało się pobrać aktualizacji. Spróbuj ponownie później.",
-            "Wesprzyj CRG Monitor"),
+            "Wesprzyj CRG Monitor",
+            "Informacje o komputerze", "Kopiuj", "Zamknij"),
         Language.Hungarian => new(
             "Megjelenítés", "Szám", "Grafikon", "Szám és grafikon", "Mozgatás balra", "Mozgatás jobbra",
             "Hőmérséklet hozzáadása", "Átnevezés…", "Eltávolítás", "Piros ettől", "Alaplap", "Név", "Mégse",
@@ -117,7 +120,8 @@ public sealed record MenuTexts(
             "Szélesség", "Keskeny", "Normál", "Széles",
             "Frissítés", "Indítás a Windowszal", "Nyelv (Language)", "Kilépés",
             "Frissítések keresése", "Frissítés erre: {0}", "A frissítést nem sikerült letölteni. Próbálja meg később.",
-            "CRG Monitor támogatása"),
+            "CRG Monitor támogatása",
+            "A számítógép adatai", "Másolás", "Bezárás"),
         Language.German => new(
             "Anzeigen", "Zahl", "Diagramm", "Zahl und Diagramm", "Nach links", "Nach rechts",
             "Temperatur hinzufügen", "Umbenennen…", "Entfernen", "Rot ab", "Mainboard", "Name", "Abbrechen",
@@ -128,7 +132,8 @@ public sealed record MenuTexts(
             "Breite", "Schmal", "Normal", "Breit",
             "Aktualisierung", "Mit Windows starten", "Sprache (Language)", "Beenden",
             "Nach Updates suchen", "Auf {0} aktualisieren", "Das Update konnte nicht heruntergeladen werden. Bitte versuchen Sie es später erneut.",
-            "CRG Monitor unterstützen"),
+            "CRG Monitor unterstützen",
+            "Infos zum PC", "Kopieren", "Schließen"),
         Language.Ukrainian => new(
             "Показувати", "Число", "Графік", "Число й графік", "Перемістити ліворуч", "Перемістити праворуч",
             "Додати температуру", "Перейменувати…", "Вилучити", "Червона від", "Материнська плата", "Назва", "Скасувати",
@@ -139,7 +144,8 @@ public sealed record MenuTexts(
             "Ширина", "Вузька", "Звичайна", "Широка",
             "Оновлення", "Запускати з Windows", "Мова (Language)", "Вийти",
             "Перевіряти оновлення", "Оновити до {0}", "Не вдалося завантажити оновлення. Спробуйте пізніше.",
-            "Підтримати CRG Monitor"),
+            "Підтримати CRG Monitor",
+            "Відомості про комп’ютер", "Копіювати", "Закрити"),
         Language.Spanish => new(
             "Mostrar", "Número", "Gráfico", "Número y gráfico", "Mover a la izquierda", "Mover a la derecha",
             "Añadir temperatura", "Cambiar nombre…", "Quitar", "Rojo desde", "Placa base", "Nombre", "Cancelar",
@@ -150,7 +156,8 @@ public sealed record MenuTexts(
             "Anchura", "Estrecha", "Normal", "Ancha",
             "Actualización", "Iniciar con Windows", "Idioma (Language)", "Salir",
             "Buscar actualizaciones", "Actualizar a {0}", "No se pudo descargar la actualización. Inténtelo más tarde.",
-            "Apoyar CRG Monitor"),
+            "Apoyar CRG Monitor",
+            "Datos del equipo", "Copiar", "Cerrar"),
         Language.French => new(
             "Afficher", "Nombre", "Graphique", "Nombre et graphique", "Déplacer à gauche", "Déplacer à droite",
             "Ajouter une température", "Renommer…", "Supprimer", "Rouge à partir de", "Carte mère", "Nom", "Annuler",
@@ -161,7 +168,8 @@ public sealed record MenuTexts(
             "Largeur", "Étroite", "Normale", "Large",
             "Actualisation", "Démarrer avec Windows", "Langue (Language)", "Quitter",
             "Rechercher les mises à jour", "Mettre à jour vers {0}", "Impossible de télécharger la mise à jour. Réessayez plus tard.",
-            "Soutenir CRG Monitor"),
+            "Soutenir CRG Monitor",
+            "Informations sur le PC", "Copier", "Fermer"),
         Language.Italian => new(
             "Mostra", "Numero", "Grafico", "Numero e grafico", "Sposta a sinistra", "Sposta a destra",
             "Aggiungi temperatura", "Rinomina…", "Rimuovi", "Rosso da", "Scheda madre", "Nome", "Annulla",
@@ -172,7 +180,8 @@ public sealed record MenuTexts(
             "Larghezza", "Stretta", "Normale", "Larga",
             "Aggiornamento", "Avvia con Windows", "Lingua (Language)", "Esci",
             "Cerca aggiornamenti", "Aggiorna a {0}", "Impossibile scaricare l'aggiornamento. Riprova più tardi.",
-            "Sostieni CRG Monitor"),
+            "Sostieni CRG Monitor",
+            "Informazioni sul PC", "Copia", "Chiudi"),
         Language.Portuguese => new(
             "Mostrar", "Número", "Gráfico", "Número e gráfico", "Mover para a esquerda", "Mover para a direita",
             "Adicionar temperatura", "Renomear…", "Remover", "Vermelho a partir de", "Placa-mãe", "Nome", "Cancelar",
@@ -183,7 +192,8 @@ public sealed record MenuTexts(
             "Largura", "Estreita", "Normal", "Larga",
             "Atualização", "Iniciar com o Windows", "Idioma (Language)", "Sair",
             "Verificar atualizações", "Atualizar para {0}", "Não foi possível baixar a atualização. Tente novamente mais tarde.",
-            "Apoiar o CRG Monitor"),
+            "Apoiar o CRG Monitor",
+            "Dados do computador", "Copiar", "Fechar"),
         Language.Russian => new(
             "Показывать", "Число", "График", "Число и график", "Переместить влево", "Переместить вправо",
             "Добавить температуру", "Переименовать…", "Убрать", "Красная от", "Материнская плата", "Название", "Отмена",
@@ -194,7 +204,8 @@ public sealed record MenuTexts(
             "Ширина", "Узкая", "Обычная", "Широкая",
             "Обновление", "Запускать с Windows", "Язык (Language)", "Выход",
             "Проверять обновления", "Обновить до {0}", "Не удалось скачать обновление. Попробуйте позже.",
-            "Поддержать CRG Monitor"),
+            "Поддержать CRG Monitor",
+            "Сведения о компьютере", "Копировать", "Закрыть"),
         Language.Chinese => new(
             "显示", "数字", "图表", "数字和图表", "向左移动", "向右移动",
             "添加温度", "重命名…", "移除", "变红温度", "主板", "名称", "取消",
@@ -205,7 +216,8 @@ public sealed record MenuTexts(
             "宽度", "窄", "标准", "宽",
             "刷新间隔", "随 Windows 启动", "语言 (Language)", "退出",
             "检查更新", "更新到 {0}", "无法下载更新。请稍后重试。",
-            "支持 CRG Monitor"),
+            "支持 CRG Monitor",
+            "电脑信息", "复制", "关闭"),
         Language.Japanese => new(
             "表示", "数値", "グラフ", "数値とグラフ", "左へ移動", "右へ移動",
             "温度を追加", "名前を変更…", "削除", "赤になる温度", "マザーボード", "名前", "キャンセル",
@@ -216,7 +228,8 @@ public sealed record MenuTexts(
             "幅", "狭い", "標準", "広い",
             "更新間隔", "Windows と同時に起動", "言語 (Language)", "終了",
             "更新を確認する", "{0} に更新", "更新をダウンロードできませんでした。後でもう一度お試しください。",
-            "CRG Monitor を応援する"),
+            "CRG Monitor を応援する",
+            "PC の情報", "コピー", "閉じる"),
         _ => new(
             "Show", "Number", "Graph", "Number and graph", "Move left", "Move right",
             "Add temperature", "Rename…", "Remove", "Red from", "Motherboard", "Name", "Cancel",
@@ -227,6 +240,7 @@ public sealed record MenuTexts(
             "Width", "Narrow", "Normal", "Wide",
             "Refresh interval", "Start with Windows", "Language", "Exit",
             "Check for updates", "Update to {0}", "The update could not be downloaded. Please try again later.",
-            "Support CRG Monitor"),
+            "Support CRG Monitor",
+            "About this PC", "Copy", "Close"),
     };
 }

@@ -49,6 +49,89 @@ public partial class OnScreenTests
     }
 
     [ServerFact]
+    public void The_details_of_the_pc_can_be_copied()
+    {
+        using var taskbar = new FakeTaskbar();
+        using var strip = new RunningStrip(new());
+        OpenMenu(strip);
+        Choose(strip, fromBottom: 3); // About this PC, above the version, Support CRG Monitor and Exit
+        RunningStrip.WaitUntil(() => strip.Find(DialogClass) is not 0 and var dialog && Native.IsWindowVisible(dialog));
+        nint window = strip.Find(DialogClass);
+        Native.PostMessageW(window, Native.WM_COMMAND, ReportDialog.CopyId, 0);
+        RunningStrip.WaitUntil(() => ClipboardText() is { } text && text.StartsWith("CRG Monitor ", StringComparison.Ordinal) && text.Contains("\r\nCPU: "));
+        Native.PostMessageW(window, Native.WM_COMMAND, ReportDialog.CloseId, 0);
+        RunningStrip.WaitUntil(() => strip.Find(DialogClass) == 0);
+    }
+
+    [ServerFact]
+    public void A_click_on_the_strip_brings_back_the_report_from_behind_another_program()
+    {
+        using var taskbar = new FakeTaskbar();
+        using var strip = new RunningStrip(new());
+        OpenMenu(strip);
+        Choose(strip, fromBottom: 3);
+        RunningStrip.WaitUntil(() => strip.Find(DialogClass) is not 0 and var dialog && Native.IsWindowVisible(dialog));
+        nint report = strip.Find(DialogClass);
+
+        // The user pastes the text into the browser and the report stays open behind it.
+        nint browser = taskbar.OpenOtherProgram();
+        bool windowsLetsTestsInFront = IsInFrontWithin(browser, seconds: 3);
+        Native.PostMessageW(strip.Window, Native.WM_RBUTTONUP, 0, 0);
+        // On Windows Server 2022 the console of the build server keeps the front and the tests never get it, not even the report.
+        // A person clicking the strip gives it the right to come forward, so only where Windows lets the tests in front can it be seen.
+        if (windowsLetsTestsInFront) WaitUntilInFront(report, "The report");
+        else Thread.Sleep(1000); // there is nothing to see that would tell when the click was handled
+        Assert.Equal(0, strip.Find(MenuClass)); // no menu over the open report
+
+        Native.PostMessageW(report, Native.WM_COMMAND, ReportDialog.CloseId, 0);
+        RunningStrip.WaitUntil(() => strip.Find(DialogClass) == 0);
+        OpenMenu(strip); // and the menu opens again
+        Press(strip, Escape);
+        RunningStrip.WaitUntil(() => strip.Find(MenuClass) == 0);
+    }
+
+    private static bool IsInFrontWithin(nint window, double seconds)
+    {
+        var time = System.Diagnostics.Stopwatch.StartNew();
+        while (Native.GetForegroundWindow() != window)
+        {
+            if (time.Elapsed.TotalSeconds > seconds) return false;
+            Thread.Sleep(10);
+        }
+        return true;
+    }
+
+    private static void WaitUntilInFront(nint window, string what)
+    {
+        try { RunningStrip.WaitUntil(() => Native.GetForegroundWindow() == window); }
+        catch (Exception e) when (e is not OutOfMemoryException) { Assert.Fail($"{what} 0x{window:X} did not get in front, now {Front()}."); }
+    }
+
+    /// <summary>Which window is in front, for the message of a failed test.</summary>
+    private static unsafe string Front()
+    {
+        nint window = Native.GetForegroundWindow();
+        char* name = stackalloc char[64];
+        int length = window == 0 ? 0 : Native.GetClassNameW(window, name, 64);
+        Native.GetWindowThreadProcessId(window, out uint process);
+        return $"0x{window:X} {new string(name, 0, length)} of process {process} is in front, the tests are {Environment.ProcessId}";
+    }
+
+    private static unsafe string? ClipboardText()
+    {
+        if (!Native.OpenClipboard(0)) return null;
+        try
+        {
+            nint memory = GetClipboardData(Native.CF_UNICODETEXT);
+            char* text = memory == 0 ? null : (char*)Native.GlobalLock(memory);
+            if (text == null) return null;
+            try { return new string(text); }
+            finally { Native.GlobalUnlock(memory); }
+        }
+        finally { Native.CloseClipboard(); }
+    }
+
+    [ServerFact]
     public void One_click_in_the_menu_starts_the_update()
     {
         var started = new List<string>();
@@ -127,4 +210,6 @@ public partial class OnScreenTests
     private static partial int GetMenuItemCount(nint menu);
     [LibraryImport("user32")]
     private static partial uint GetMenuState(nint menu, int item, uint flags);
+    [LibraryImport("user32")]
+    private static partial nint GetClipboardData(uint format);
 }

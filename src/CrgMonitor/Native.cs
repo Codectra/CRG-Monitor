@@ -278,6 +278,32 @@ internal static unsafe partial class Native
     public static partial nint SendDlgItemMessageW(nint dialog, int id, uint message, nint wParam, nint lParam);
     [LibraryImport("user32")]
     public static partial nint SetFocus(nint hwnd);
+    /// <summary>The window the owner opened last, or the owner itself.</summary>
+    [LibraryImport("user32")]
+    public static partial nint GetLastActivePopup(nint owner);
+
+    public const uint CF_UNICODETEXT = 13, GMEM_MOVEABLE = 0x2;
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool OpenClipboard(nint owner);
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool EmptyClipboard();
+    /// <summary>On success the clipboard owns the memory.</summary>
+    [LibraryImport("user32")]
+    public static partial nint SetClipboardData(uint format, nint memory);
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool CloseClipboard();
+    [LibraryImport("kernel32")]
+    public static partial nint GlobalAlloc(uint flags, nuint bytes);
+    [LibraryImport("kernel32")]
+    public static partial void* GlobalLock(nint memory);
+    [LibraryImport("kernel32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GlobalUnlock(nint memory);
+    [LibraryImport("kernel32")]
+    public static partial nint GlobalFree(nint memory);
 
     [LibraryImport("gdi32")]
     public static partial nint CreateCompatibleDC(nint dc);
@@ -327,6 +353,9 @@ internal static unsafe partial class Native
     [LibraryImport("kernel32")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool GlobalMemoryStatusEx(ref MemoryStatusEx status);
+    /// <summary>With a null buffer returns the size the table needs.</summary>
+    [LibraryImport("kernel32")]
+    public static partial uint GetSystemFirmwareTable(uint provider, uint tableId, byte* buffer, uint size);
     [LibraryImport("kernel32", StringMarshalling = StringMarshalling.Utf16)]
     public static partial nint OpenFileMappingW(uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, string name);
     [LibraryImport("kernel32")]

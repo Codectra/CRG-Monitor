@@ -1,5 +1,4 @@
 ﻿# Installs the temperature service from artifacts\service without the installer, for development.
-# It first checks that the CPU temperature can be read and changes something only after that.
 $ErrorActionPreference = 'Stop'
 $name = 'CrgMonitorTemp'
 $source = Join-Path $PSScriptRoot '..\artifacts\service'
@@ -8,13 +7,6 @@ $target = Join-Path $env:ProgramFiles 'CRG Monitor'
 $user = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
 if (-not $user.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     Write-Host 'Run this script as administrator. Nothing was changed.' -ForegroundColor Red
-    return
-}
-
-Write-Host 'Reading the temperatures:'
-& (Join-Path $source 'CrgMonitorTemp.exe') --once
-if ($LASTEXITCODE -ne 0) {
-    Write-Host 'The CPU temperature cannot be read. Nothing was changed.' -ForegroundColor Red
     return
 }
 

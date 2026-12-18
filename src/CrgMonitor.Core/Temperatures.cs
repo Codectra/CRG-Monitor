@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace CrgMonitor.Core;
 
@@ -8,6 +9,11 @@ namespace CrgMonitor.Core;
 /// <param name="Slots">Memory modules by their slot, null when none can be read.</param>
 /// <param name="BoardSources">What is connected to each board sensor, null when it is not known.</param>
 public readonly record struct Temperatures(double? Cpu, double? Ram, double?[]? Board = null, double?[]? Slots = null, byte[]? BoardSources = null);
+
+/// <summary>What the service says about itself, so that a report can tell why a temperature is missing.</summary>
+/// <param name="ChipIds">The chips found on the motherboard.</param>
+/// <param name="Text">One line in English for each part that does not work, for example "RAM: no sensor found.".</param>
+public sealed record ServiceState(IReadOnlyList<int> ChipIds, string Text);
 
 /// <summary>Turns raw sensor registers into °C. Implausible values become null.</summary>
 public static class SensorDecoder
@@ -70,18 +76,24 @@ public static class SensorDecoder
 /// <summary>The shared memory in which the service passes temperatures to the app.</summary>
 public static class TemperatureFrame
 {
-    public const int Size = SourcesOffset + (BoardSensors.Count + 3) / 4 * 4;
+    public const int Size = StateOffset + StateHeader + MaxTextBytes;
     public const string SectionName = @"Global\CrgMonitorCpuTemp";
 
     private const uint Magic = 0x54475243; // "CRGT"
+    private const uint StateMagic = 0x53475243; // "CRGS"
     private const int Unavailable = int.MinValue;
 
-    // Layout: magic, sequence (odd while a write is in progress), CPU * 10, RAM * 10, tick in ms, board sensors * 10, memory slots * 10, kinds of board sensors as bytes.
+    // Layout: magic, sequence (odd while a write is in progress), CPU * 10, RAM * 10, tick in ms, board sensors * 10, memory slots * 10, kinds of board sensors as bytes,
+    // then the state of the service: its magic, the number of chips, the chips, the length of the text and the text in UTF-8.
     // New values go to the end, so different versions of the service and the app understand each other.
+    // The app maps whole pages, so with an older service it reads zeros where the newer values would be.
     private const int FirstBoardValue = 6, FirstSlotValue = FirstBoardValue + BoardSensors.Count;
     private const int SourcesOffset = (FirstSlotValue + RamSensors.SlotCount) * 4;
+    private const int StateOffset = SourcesOffset + (BoardSensors.Count + 3) / 4 * 4;
+    private const int MaxChips = 2, MaxTextBytes = 400, StateHeader = (3 + MaxChips) * 4;
 
-    public static void Write(Span<byte> frame, Temperatures values, long tickMs)
+    /// <param name="state">Null leaves the state empty, as an older service does.</param>
+    public static void Write(Span<byte> frame, Temperatures values, long tickMs, ServiceState? state = null)
     {
         var ints = MemoryMarshal.Cast<byte, int>(frame);
         ref int sequence = ref ints[1];
@@ -96,6 +108,9 @@ public static class TemperatureFrame
         var sources = frame.Slice(SourcesOffset, BoardSensors.Count);
         sources.Clear();
         values.BoardSources?.CopyTo(sources);
+        var stateArea = frame.Slice(StateOffset, StateHeader + MaxTextBytes);
+        stateArea.Clear();
+        if (state is not null) WriteState(stateArea, state);
         MemoryMarshal.Cast<byte, long>(frame)[2] = tickMs;
         Thread.MemoryBarrier();
         Volatile.Write(ref sequence, unchecked(start + 1));
@@ -103,7 +118,7 @@ public static class TemperatureFrame
 
     public static Temperatures Read(ReadOnlySpan<byte> frame, long nowMs, int maxAgeMs = 5000)
     {
-        if (frame.Length < Size) return default;
+        if (frame.Length < StateOffset) return default;
         var ints = MemoryMarshal.Cast<byte, int>(frame);
         int before = Volatile.Read(in ints[1]);
         Thread.MemoryBarrier();
@@ -114,6 +129,47 @@ public static class TemperatureFrame
         bool consistent = (before & 1) == 0 && Volatile.Read(in ints[1]) == before;
         long age = nowMs - tick;
         return consistent && magic == Magic && age >= 0 && age <= maxAgeMs ? values : default;
+    }
+
+    /// <summary>Null when there is no fresh frame, or the service is older and does not publish its state.</summary>
+    public static ServiceState? ReadState(ReadOnlySpan<byte> frame, long nowMs, int maxAgeMs = 5000)
+    {
+        if (frame.Length < Size) return null;
+        var ints = MemoryMarshal.Cast<byte, int>(frame);
+        int before = Volatile.Read(in ints[1]);
+        Thread.MemoryBarrier();
+        uint magic = (uint)ints[0];
+        var area = frame.Slice(StateOffset, StateHeader + MaxTextBytes);
+        var header = MemoryMarshal.Cast<byte, int>(area[..StateHeader]);
+        ServiceState? state = null;
+        if ((uint)header[0] == StateMagic)
+        {
+            int chips = Math.Clamp(header[1], 0, MaxChips), length = Math.Clamp(header[2 + MaxChips], 0, MaxTextBytes);
+            state = new(header.Slice(2, chips).ToArray(), Encoding.UTF8.GetString(area.Slice(StateHeader, length)));
+        }
+        long tick = MemoryMarshal.Cast<byte, long>(frame)[2];
+        Thread.MemoryBarrier();
+        bool consistent = (before & 1) == 0 && Volatile.Read(in ints[1]) == before;
+        long age = nowMs - tick;
+        return consistent && magic == Magic && age >= 0 && age <= maxAgeMs ? state : null;
+    }
+
+    private static void WriteState(Span<byte> area, ServiceState state)
+    {
+        var header = MemoryMarshal.Cast<byte, int>(area[..StateHeader]);
+        header[0] = (int)StateMagic;
+        int chips = Math.Min(state.ChipIds.Count, MaxChips);
+        header[1] = chips;
+        for (int i = 0; i < chips; i++) header[2 + i] = state.ChipIds[i];
+        // Only whole letters, so that a long text never ends with half of one.
+        var text = area[StateHeader..];
+        int used = 0;
+        foreach (var letter in state.Text.EnumerateRunes())
+        {
+            if (used + letter.Utf8SequenceLength > text.Length) break;
+            used += letter.EncodeToUtf8(text[used..]);
+        }
+        header[2 + MaxChips] = used;
     }
 
     private static void EncodeAll(double?[]? values, Span<int> ints)

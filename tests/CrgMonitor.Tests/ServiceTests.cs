@@ -137,6 +137,29 @@ public class ServiceTests
     }
 
     [Fact]
+    public void The_service_tells_which_chip_it_found_and_what_does_not_work()
+    {
+        FakeDriver cpu = new(), ram = new(), board = new();
+        string section = NewSection();
+        using var stop = new ManualResetEvent(false);
+        var publisher = new Publisher(section, new(cpu, CpuKind.Ryzen, ""), new(ram, isSupported: true), new(board));
+        var service = new Thread(() => publisher.Run(stop, 20));
+        service.Start();
+        try
+        {
+            RunningStrip.WaitUntil(() => ServiceInfo.Read(section) is (true, { } state) && state.ChipIds.SequenceEqual([0xD441]) && state.Text.StartsWith("RAM: ", StringComparison.Ordinal));
+            Assert.DoesNotContain("CPU: ", ServiceInfo.Read(section).State!.Text);
+        }
+        finally
+        {
+            stop.Set();
+            Assert.True(service.Join(5000));
+            publisher.Dispose();
+        }
+        Assert.Equal((false, null), ServiceInfo.Read(section));
+    }
+
+    [Fact]
     public void The_shared_memory_exists_only_while_the_service_runs_and_drivers_are_closed_with_it()
     {
         FakeDriver cpu = new(), ram = new(), board = new();

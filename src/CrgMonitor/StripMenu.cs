@@ -28,6 +28,7 @@ internal static class StripMenu
         AddItem(menu, MenuCommand.Autostart, texts.Autostart, autostart);
         AddItem(menu, MenuCommand.CheckForUpdates, texts.CheckForUpdates, settings.CheckForUpdates);
         AddSeparator(menu);
+        AddItem(menu, MenuCommand.Report, texts.PcDetails, false);
         AddItem(menu, MenuCommand.Version, "CRG Monitor " + Update.CurrentVersionText, false, enabled: false);
         if (newVersion is not null)
         {
