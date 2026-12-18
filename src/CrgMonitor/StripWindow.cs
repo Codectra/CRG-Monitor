@@ -305,7 +305,7 @@ internal sealed unsafe class StripWindow
     {
         var texts = MenuTexts.For(_settings.Language);
         _asking = true;
-        try { ReportDialog.Show(_controller, texts, PcReport.Build(PcFactsReader.Read(_snapshot.Sensors))); }
+        try { ReportDialog.Show(_controller, texts, PcReport.Build(PcFactsReader.Read(_snapshot))); }
         finally { _asking = false; }
     }
 

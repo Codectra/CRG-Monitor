@@ -8,9 +8,9 @@ internal static unsafe class PcFactsReader
 {
     private const uint Smbios = 0x52534D42; // "RSMB"
 
-    /// <param name="sensors">The temperatures the strip sees now.</param>
+    /// <param name="snapshot">What the strip measures now.</param>
     /// <param name="section">The shared memory of the temperature service.</param>
-    public static PcFacts Read(IReadOnlyList<SensorReading> sensors, string section = TemperatureFrame.SectionName)
+    public static PcFacts Read(Snapshot snapshot, string section = TemperatureFrame.SectionName)
     {
         var (publishes, state) = Try(() => ServiceInfo.Read(section), (false, null));
         return new(
@@ -18,13 +18,17 @@ internal static unsafe class PcFactsReader
             Try(Windows, "Windows"),
             Try(Machine, MachineInfo.Unknown),
             Try(() => Value(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString")?.Trim(), null),
-            Try(GpuProbe.Names, []),
-            sensors,
+            Try(() => MeasuredFirst(GpuProbe.Names(), snapshot.Gpu), []),
+            snapshot.Sensors,
             Try(() => Value(@"SYSTEM\CurrentControlSet\Services\CrgMonitorTemp", "ImagePath") is not null, false),
             publishes,
             state,
             Try(() => Value(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO", "DisplayVersion"), null));
     }
+
+    /// <summary>The report puts the temperature at the first graphics, so the one the strip measures goes first.</summary>
+    internal static string[] MeasuredFirst(string[] names, string? measured) =>
+        Array.IndexOf(names, measured) is > 0 and var index ? [names[index], .. names[..index], .. names[(index + 1)..]] : names;
 
     /// <summary>For example "Windows 11 Pro 26H2 (26300.1000)". Windows 11 still calls itself Windows 10 in the registry.</summary>
     private static string Windows()

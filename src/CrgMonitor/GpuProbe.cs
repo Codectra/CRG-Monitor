@@ -11,14 +11,15 @@ internal sealed unsafe class GpuProbe : IDisposable
 {
     private const int QueryRegistryInfo = 8, QuerySegmentSize = 3, QueryPerfData = 62;
     private const int StatisticsAdapter = 0, StatisticsNode = 5;
-    private const int StatisticsSize = 808, ResultOffset = 24, NodeIdOffset = 800, MaxNodes = 64;
+    private const int StatisticsSize = 808, ResultOffset = 24, NodeIdOffset = 800, MaxNodes = 64, NameLetters = 260;
     private const long RediscoverMs = 10_000, RecheckMs = 60_000;
 
-    private sealed class Adapter(uint handle, uint luidLow, int luidHigh, int nodes, ulong memory)
+    private sealed class Adapter(uint handle, uint luidLow, int luidHigh, int nodes, ulong memory, string name)
     {
         public readonly uint Handle = handle, LuidLow = luidLow;
         public readonly int LuidHigh = luidHigh;
         public readonly ulong Memory = memory;
+        public readonly string Name = name;
         public readonly long[] RunningTime = new long[nodes];
         public long Timestamp;
     }
@@ -39,7 +40,7 @@ internal sealed unsafe class GpuProbe : IDisposable
 
     public void Dispose() => Reset();
 
-    public (double? Load, double? Temperature) Read()
+    public (double? Load, double? Temperature, string? Name) Read()
     {
         // A graphics card can appear later than the integrated one, for example after its driver was installed.
         if (_adapters.Length > 0 && Environment.TickCount64 >= _nextRecheck && AdaptersChanged()) Reset();
@@ -61,33 +62,41 @@ internal sealed unsafe class GpuProbe : IDisposable
             return default;
         }
         int shown = LoadMath.PickGpu(_loads, _primary);
-        return (_loads[shown], ReadTemperature(_adapters[shown]));
+        var adapter = _adapters[shown];
+        return (_loads[shown], ReadTemperature(adapter), adapter.Name.Length > 0 ? adapter.Name : null);
     }
 
     /// <summary>Names of the real graphics, first the one with the most memory of its own, as Discover picks the primary one.</summary>
     public static string[] Names()
     {
-        const int letters = 260; // the name is the first of four strings of this length
         var found = new List<(string Name, ulong Memory)>();
         byte* statistics = stackalloc byte[StatisticsSize];
-        char* name = stackalloc char[4 * letters];
+        char* buffer = stackalloc char[4 * NameLetters];
         foreach (var info in Enumerate())
         {
-            bool real = Query(info.Handle, QueryRegistryInfo, name, 4 * letters * sizeof(char))
+            string? name = ReadName(info.Handle, buffer);
+            bool real = name is { Length: > 0 }
                 && QueryStatistics(statistics, StatisticsAdapter, info.LuidLow, info.LuidHigh, 0)
                 && *(int*)(statistics + ResultOffset + 4) is > 0 and <= MaxNodes;
             if (real)
             {
                 var size = new D3dSegmentSize();
                 Query(info.Handle, QuerySegmentSize, &size, sizeof(D3dSegmentSize));
-                var text = new ReadOnlySpan<char>(name, letters);
-                int end = text.IndexOf('\0');
-                string adapter = text[..(end < 0 ? letters : end)].Trim().ToString();
-                if (adapter.Length > 0) found.Add((adapter, size.DedicatedVideo));
+                found.Add((name!, size.DedicatedVideo));
             }
             Native.D3DKMTCloseAdapter(info.Handle);
         }
         return found.OrderByDescending(gpu => gpu.Memory).Select(gpu => gpu.Name).Distinct().ToArray();
+    }
+
+    /// <summary>Virtual display adapters and the software renderer have no readable name, real GPUs do.</summary>
+    /// <param name="buffer">Room for four strings of <see cref="NameLetters"/>, the name is the first of them.</param>
+    private static string? ReadName(uint handle, char* buffer)
+    {
+        if (!Query(handle, QueryRegistryInfo, buffer, 4 * NameLetters * sizeof(char))) return null;
+        var text = new ReadOnlySpan<char>(buffer, NameLetters);
+        int end = text.IndexOf('\0');
+        return text[..(end < 0 ? NameLetters : end)].Trim().ToString();
     }
 
     private bool AdaptersChanged()
@@ -118,12 +127,11 @@ internal sealed unsafe class GpuProbe : IDisposable
         _seen = infos.Select(info => (info.LuidLow, info.LuidHigh)).ToHashSet();
         var found = new List<Adapter>();
         byte* statistics = stackalloc byte[StatisticsSize];
-        byte* name = stackalloc byte[2080];
+        char* buffer = stackalloc char[4 * NameLetters];
         foreach (var info in infos)
         {
-            // Virtual display adapters and the software renderer have no readable name, real GPUs do.
-            bool real = Query(info.Handle, QueryRegistryInfo, name, 2080)
-                && QueryStatistics(statistics, StatisticsAdapter, info.LuidLow, info.LuidHigh, 0);
+            string? name = ReadName(info.Handle, buffer);
+            bool real = name is not null && QueryStatistics(statistics, StatisticsAdapter, info.LuidLow, info.LuidHigh, 0);
             int nodes = real ? *(int*)(statistics + ResultOffset + 4) : 0;
             if (nodes is <= 0 or > MaxNodes)
             {
@@ -132,7 +140,7 @@ internal sealed unsafe class GpuProbe : IDisposable
             }
             var size = new D3dSegmentSize();
             Query(info.Handle, QuerySegmentSize, &size, sizeof(D3dSegmentSize));
-            found.Add(new(info.Handle, info.LuidLow, info.LuidHigh, nodes, size.DedicatedVideo));
+            found.Add(new(info.Handle, info.LuidLow, info.LuidHigh, nodes, size.DedicatedVideo, name!));
         }
 
         _adapters = found.ToArray();
