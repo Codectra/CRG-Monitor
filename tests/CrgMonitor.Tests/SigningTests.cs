@@ -5,9 +5,22 @@ internal sealed class PowerShell7FactAttribute : FactAttribute
 {
     public PowerShell7FactAttribute()
     {
-        bool found = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';').Any(folder => File.Exists(Path.Combine(folder.Trim('"'), "pwsh.exe")));
-        if (!found) Skip = "PowerShell 7 is not installed.";
+        if (!PowerShell7.Found) Skip = PowerShell7.Missing;
     }
+}
+
+internal sealed class PowerShell7TheoryAttribute : TheoryAttribute
+{
+    public PowerShell7TheoryAttribute()
+    {
+        if (!PowerShell7.Found) Skip = PowerShell7.Missing;
+    }
+}
+
+internal static class PowerShell7
+{
+    public const string Missing = "PowerShell 7 is not installed.";
+    public static bool Found => (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';').Any(folder => File.Exists(Path.Combine(folder.Trim('"'), "pwsh.exe")));
 }
 
 /// <summary>Runs the scripts of the author with a key made only for the test.</summary>

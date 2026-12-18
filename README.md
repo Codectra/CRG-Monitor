@@ -2,8 +2,10 @@
 
 # CRG Monitor
 
-[![Tests](https://github.com/Codectra/CRG-Monitor/actions/workflows/tests.yml/badge.svg)](https://github.com/Codectra/CRG-Monitor/actions/workflows/tests.yml)
+[![Tests](https://github.com/Codectra/CRG-Monitor/blob/badges/tests.svg?raw=true)](https://github.com/Codectra/CRG-Monitor/actions/workflows/tests.yml)
 [![Coverage](https://github.com/Codectra/CRG-Monitor/blob/badges/coverage.svg?raw=true)](https://github.com/Codectra/CRG-Monitor/actions/workflows/tests.yml)
+[![Release](https://github.com/Codectra/CRG-Monitor/blob/badges/release.svg?raw=true)](https://github.com/Codectra/CRG-Monitor/releases/latest)
+[![Downloads](https://github.com/Codectra/CRG-Monitor/blob/badges/downloads.svg?raw=true)](https://github.com/Codectra/CRG-Monitor/releases)
 
 A small, light monitor for the taskbar of Windows 10 and 11. It shows the load and temperature of the CPU, GPU and RAM and the temperature of your drive right on the taskbar, next to the tray arrow, so you never have to open anything to see them.
 
