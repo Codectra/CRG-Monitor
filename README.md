@@ -85,11 +85,7 @@ Every change is also installed, run and removed on clean virtual computers with 
 
 **Not tried on a real computer yet:** Intel processors of other generations than the 5th and the 14th, AMD processors before Ryzen, computers with only Intel graphics, the temperature of DDR4 and DDR3 memory, and all other motherboard chips. Reading these processors, memory modules and chips follows what the Linux drivers and LibreHardwareMonitor know about them, and is tested only with pretend hardware.
 
-If you have such a computer, please [tell us](../../issues) how it went, also when everything works. This prints what the service can read, run it in PowerShell as administrator:
-
-```powershell
-& "$env:ProgramFiles\CRG Monitor\CrgMonitorTemp.exe" --once
-```
+If you have such a computer, please [tell us](../../issues) how it went, also when everything works. Right-click the strip, choose **About this PC** and then **Copy**, and paste the text into the issue. It holds no names and no serial numbers.
 
 ## How it works
 
