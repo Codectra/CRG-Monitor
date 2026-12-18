@@ -264,7 +264,12 @@ internal sealed unsafe class StripWindow
 
     private void ShowMenu()
     {
-        if (_asking) return;
+        if (_asking)
+        {
+            // An open window can end up behind another program, for example after the report was pasted into the browser.
+            Native.SetForegroundWindow(Native.GetLastActivePopup(_controller));
+            return;
+        }
         var sensors = _snapshot.Sensors;
         using var marks = new MenuMarks(_place.Dpi / 96.0);
         nint menu = StripMenu.Create(_settings, sensors, marks, Autostart.Enabled, _updater.Available, canUpdate: !_updater.IsBusy);

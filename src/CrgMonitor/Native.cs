@@ -278,6 +278,9 @@ internal static unsafe partial class Native
     public static partial nint SendDlgItemMessageW(nint dialog, int id, uint message, nint wParam, nint lParam);
     [LibraryImport("user32")]
     public static partial nint SetFocus(nint hwnd);
+    /// <summary>The window the owner opened last, or the owner itself.</summary>
+    [LibraryImport("user32")]
+    public static partial nint GetLastActivePopup(nint owner);
 
     public const uint CF_UNICODETEXT = 13, GMEM_MOVEABLE = 0x2;
     [LibraryImport("user32")]
