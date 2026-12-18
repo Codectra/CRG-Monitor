@@ -12,7 +12,7 @@ public class BadgeTests
     internal static string RunScript(string script, params string[] arguments)
     {
         var start = new ProcessStartInfo("pwsh") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        foreach (string argument in (string[])["-NoProfile", "-NonInteractive", "-File", Path.Combine(Repository.Folder, ".github", script), .. arguments]) start.ArgumentList.Add(argument);
+        foreach (string argument in (string[])["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", Path.Combine(Repository.Folder, ".github", script), .. arguments]) start.ArgumentList.Add(argument);
         using var process = Process.Start(start)!;
         var error = process.StandardError.ReadToEndAsync();
         string output = process.StandardOutput.ReadToEnd();
@@ -56,7 +56,7 @@ public class BadgeTests
         }
     }
 
-    [Fact]
+    [PowerShell7Fact]
     public void A_badge_shows_both_texts_in_capitals()
     {
         var svg = Draw("Tests", "passing");
@@ -67,7 +67,7 @@ public class BadgeTests
         Assert.Equal(["#555b65", "#2ea44f"], svg.Descendants(Svg + "rect").Select(rect => (string?)rect.Attribute("fill")));
     }
 
-    [Fact]
+    [PowerShell7Fact]
     public void The_badge_is_as_wide_as_its_two_parts_and_the_texts_fit()
     {
         var narrow = Draw("Release", "v1.0.0", "0a7f8f");
@@ -77,12 +77,12 @@ public class BadgeTests
         Assert.True(Number(wide, "width") > Number(narrow, "width"));
     }
 
-    [Theory]
+    [PowerShell7Theory]
     [InlineData("v1.1.0-beta")]
     [InlineData("ÄÖ#")]
     public void Unknown_characters_still_fit(string value) => AssertFits(Draw("Release", value, "0a7f8f"));
 
-    [Fact]
+    [PowerShell7Fact]
     public void Text_is_escaped() => Assert.Equal("A & <B>", Texts(Draw("Release", "a & <b>"))[1]);
 
     /// <summary>A bare repository that stands in for GitHub, and folders of badges to publish into it.</summary>
@@ -105,6 +105,10 @@ public class BadgeTests
             foreach (var (name, content) in files) File.WriteAllText(Path.Combine(folder, name), content);
             return RunScript("publish-badges.ps1", "-Folder", folder, "-Remote", Bare);
         }
+
+        /// <summary>The next push is refused, as when another workflow changed the branch at the same moment.</summary>
+        public void RefuseNextPush() =>
+            File.WriteAllText(Path.Combine(Bare, "hooks", "pre-receive"), "#!/bin/sh\nif [ ! -f refused ]; then touch refused; echo 'busy' >&2; exit 1; fi\n");
 
         public string[] Files => Git("--git-dir", Bare, "ls-tree", "--name-only", "badges").Split('\n', StringSplitOptions.RemoveEmptyEntries);
         public string Commits => Git("--git-dir", Bare, "rev-list", "--count", "badges");
@@ -130,7 +134,7 @@ public class BadgeTests
         }
     }
 
-    [Fact]
+    [PowerShell7Fact]
     public void Publishing_creates_the_branch_when_there_is_none()
     {
         using var remote = new Remote();
@@ -139,7 +143,7 @@ public class BadgeTests
         Assert.Equal("1", remote.Commits);
     }
 
-    [Fact]
+    [PowerShell7Fact]
     public void Publishing_keeps_the_other_badges_in_one_commit()
     {
         using var remote = new Remote();
@@ -152,7 +156,7 @@ public class BadgeTests
         Assert.Equal("90", remote.Content("coverage.svg"));
     }
 
-    [Fact]
+    [PowerShell7Fact]
     public void Nothing_is_pushed_when_nothing_changed()
     {
         using var remote = new Remote();
@@ -160,6 +164,32 @@ public class BadgeTests
         string head = remote.Head;
         Assert.Contains("unchanged", remote.Publish(("stars.svg", "12")));
         Assert.Equal(head, remote.Head);
+    }
+
+    [PowerShell7Fact]
+    public void A_refused_push_is_tried_again()
+    {
+        using var remote = new Remote();
+        remote.Publish(("tests.svg", "passing"));
+        remote.RefuseNextPush();
+        remote.Publish(("stars.svg", "12"));
+        Assert.Equal(["stars.svg", "tests.svg"], remote.Files);
+        Assert.Equal("1", remote.Commits);
+    }
+
+    private static string Workflow(string name) => File.ReadAllText(Path.Combine(Repository.Folder, ".github", "workflows", name));
+
+    /// <summary>A shared group would let a new run cancel a waiting one, and the tests would end as cancelled. Publishing copes with the race itself.</summary>
+    [Fact]
+    public void The_tests_never_wait_for_the_other_badges() => Assert.DoesNotContain("concurrency:", Workflow("tests.yml"));
+
+    /// <summary>Runs that end out of order must not show the result of an older commit.</summary>
+    [Fact]
+    public void Only_the_newest_commit_of_main_draws_the_tests_badge()
+    {
+        string tests = Workflow("tests.yml");
+        Assert.Contains("commits/main", tests);
+        Assert.Contains("$env:GITHUB_SHA", tests);
     }
 
     /// <summary>A badge in the README that no workflow draws would stay a broken picture.</summary>
@@ -174,7 +204,7 @@ public class BadgeTests
         Assert.All([.. badges, "stars"], badge => Assert.Matches($@"badge\.ps1 .*\b{badge}\.svg", workflows));
     }
 
-    [Theory]
+    [PowerShell7Theory]
     [InlineData(0, "0")]
     [InlineData(999, "999")]
     [InlineData(1000, "1K")]

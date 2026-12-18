@@ -46,10 +46,6 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
-    # badges.yml writes into the same branch.
-    concurrency:
-      group: badges
-      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
       - name: Publish the badges of the tests
@@ -59,6 +55,10 @@ jobs:
           RESULT: ${{ needs.tests.result }}
           COVERAGE: ${{ needs.tests.outputs.coverage }}
         run: |
+          # Runs can end out of order. Only the newest commit of main may show its result.
+          $newest = gh api "repos/$env:GITHUB_REPOSITORY/commits/main" --jq .sha
+          if ($LASTEXITCODE) { throw 'GitHub did not give the newest commit of main.' }
+          if ($newest -ne $env:GITHUB_SHA) { 'main has a newer commit, its own run draws the badges'; exit 0 }
           New-Item -ItemType Directory new | Out-Null
           if ($env:RESULT -eq 'success') {
             ./.github/badge.ps1 -Label Tests -Value passing -Color 2ea44f -Path new/tests.svg

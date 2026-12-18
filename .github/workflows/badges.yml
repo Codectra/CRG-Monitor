@@ -21,9 +21,9 @@ on:
 permissions:
   contents: write
 
-# tests.yml writes into the same branch.
+# A newer run replaces a waiting one, it reads everything again anyway. tests.yml publishes on its own, publish-badges.ps1 copes with both at once.
 concurrency:
-  group: badges
+  group: release-badges
   cancel-in-progress: false
 
 jobs:
