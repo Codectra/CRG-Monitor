@@ -149,7 +149,7 @@ Jeden stolový počítač s procesorom AMD Ryzen, grafikou Radeon, pamäťami DD
 - Po reštarte Prieskumníka sa pásik sám vráti.
 - Po spánku a hibernácii sa zdroje hodnôt otvoria nanovo. Chyba jedného snímača nesmie zhodiť pásik.
 - Ak služba na teploty spadne, Windows ju znova spustí a pásik medzitým beží ďalej.
-- Odinštalovanie odstráni aplikáciu, službu aj samospustenie. PawnIO nechá, lebo ho používa aj FanControl.
+- Odinštalovanie odstráni aplikáciu, službu aj samospustenie. PawnIO môžu používať aj iné programy, napríklad FanControl. Preto sa odinštalátor pýta na jeho odstránenie len vtedy, keď ho nainštaloval CRG Monitor (pamätá si to v `HKLM\Software\Codectra\CRG Monitor`), a predvolená odpoveď je Nie. Tak to chcel používateľ. Tiché odinštalovanie, napríklad cez winget, sa nepýta a PawnIO nechá. S `/REMOVEPAWNIO` ho odstráni bez otázky.
 - WinRing0 sa nepoužije.
 
 ## Riziká
