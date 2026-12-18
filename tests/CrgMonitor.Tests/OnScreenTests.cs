@@ -63,6 +63,29 @@ public partial class OnScreenTests
         RunningStrip.WaitUntil(() => strip.Find(DialogClass) == 0);
     }
 
+    [ServerFact]
+    public void A_click_on_the_strip_brings_back_the_report_from_behind_another_program()
+    {
+        using var taskbar = new FakeTaskbar();
+        using var strip = new RunningStrip(new());
+        OpenMenu(strip);
+        Choose(strip, fromBottom: 3);
+        RunningStrip.WaitUntil(() => strip.Find(DialogClass) is not 0 and var dialog && Native.IsWindowVisible(dialog));
+        nint report = strip.Find(DialogClass);
+
+        // The user pastes the text into the browser and the report stays open behind it.
+        nint browser = taskbar.OpenOtherProgram();
+        RunningStrip.WaitUntil(() => Native.GetForegroundWindow() == browser);
+        Native.PostMessageW(strip.Window, Native.WM_RBUTTONUP, 0, 0);
+        RunningStrip.WaitUntil(() => Native.GetForegroundWindow() == report);
+
+        Native.PostMessageW(report, Native.WM_COMMAND, ReportDialog.CloseId, 0);
+        RunningStrip.WaitUntil(() => strip.Find(DialogClass) == 0);
+        OpenMenu(strip); // and the menu opens again
+        Press(strip, Escape);
+        RunningStrip.WaitUntil(() => strip.Find(MenuClass) == 0);
+    }
+
     private static unsafe string? ClipboardText()
     {
         if (!Native.OpenClipboard(0)) return null;

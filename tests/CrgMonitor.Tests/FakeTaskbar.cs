@@ -16,7 +16,7 @@ internal sealed unsafe partial class FakeTaskbar : IDisposable
 
     private readonly BlockingCollection<Action> _work = [];
     private readonly Thread _thread;
-    private nint _bar, _tray;
+    private nint _bar, _tray, _other;
 
     static FakeTaskbar()
     {
@@ -75,8 +75,22 @@ internal sealed unsafe partial class FakeTaskbar : IDisposable
     /// <summary>What happens when Explorer crashes.</summary>
     public void Destroy() => Do(() => Native.DestroyWindow(_bar));
 
+    /// <summary>A window of another program that gets in front, for example the browser where the user pastes the report.</summary>
+    public nint OpenOtherProgram()
+    {
+        const int show = 5;
+        Do(() =>
+        {
+            _other = Native.CreateWindowExW(0, ClassName, "", Native.WS_POPUP, Left, Top + 100, 800, 600, 0, 0, Native.GetModuleHandleW(0), 0);
+            Native.ShowWindow(_other, show);
+            Native.SetForegroundWindow(_other);
+        });
+        return _other;
+    }
+
     public void Dispose()
     {
+        if (_other != 0) Do(() => Native.DestroyWindow(_other));
         Destroy();
         _work.CompleteAdding();
         _thread.Join();
