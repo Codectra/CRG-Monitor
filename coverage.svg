@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="148" height="28" role="img" aria-label="Coverage: 91 %">
+  <title>Coverage: 91 %</title>
+  <rect width="89" height="28" fill="#555b65"/>
+  <rect x="89" width="59" height="28" fill="#2ea44f"/>
+  <g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="10" text-rendering="geometricPrecision">
+    <text x="44.5" y="18" textLength="64.62">COVERAGE</text>
+    <text x="118.5" y="18" textLength="34.11" font-weight="bold">91 %</text>
+  </g>
+</svg>
