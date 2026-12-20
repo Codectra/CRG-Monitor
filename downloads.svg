@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="134" height="28" role="img" aria-label="Downloads: 7">
+  <title>Downloads: 7</title>
+  <rect width="102" height="28" fill="#555b65"/>
+  <rect x="102" width="32" height="28" fill="#1f6feb"/>
+  <g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="10" text-rendering="geometricPrecision">
+    <text x="51" y="18" textLength="77.78">DOWNLOADS</text>
+    <text x="118" y="18" textLength="7.11" font-weight="bold">7</text>
+  </g>
+</svg>

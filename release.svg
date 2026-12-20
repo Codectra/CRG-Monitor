@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="144" height="28" role="img" aria-label="Release: v1.0.0">
+  <title>Release: v1.0.0</title>
+  <rect width="77" height="28" fill="#555b65"/>
+  <rect x="77" width="67" height="28" fill="#0a7f8f"/>
+  <g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="10" text-rendering="geometricPrecision">
+    <text x="38.5" y="18" textLength="52.66">RELEASE</text>
+    <text x="110.5" y="18" textLength="42.44" font-weight="bold">V1.0.0</text>
+  </g>
+</svg>

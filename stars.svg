@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="95" height="28" role="img" aria-label="Stars: 0">
+  <title>Stars: 0</title>
+  <rect width="63" height="28" fill="#555b65"/>
+  <rect x="63" width="32" height="28" fill="#d4761c"/>
+  <g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="10" text-rendering="geometricPrecision">
+    <text x="31.5" y="18" textLength="38.63">STARS</text>
+    <text x="79" y="18" textLength="7.11" font-weight="bold">0</text>
+  </g>
+</svg>
