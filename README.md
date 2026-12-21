@@ -37,15 +37,13 @@ Right-click the strip:
 - **Each item** shows a number, a graph, both, or nothing.
 - **Add temperature** lists every sensor with its value now. Name it and choose when it turns red. Motherboards rarely say what a sensor measures, so compare the value with what you expect.
 - **Width:** narrow leaves room for icons, wide has longer graphs. If the strip would take over 40 % of the taskbar, it narrows itself.
-- **Look, Graph type, Colors:** see the pictures.
+- **Look, Graph type, Colors:** see the picture. Any colors go with any graph type.
 
 Settings are in `%LOCALAPPDATA%\CrgMonitor\settings.ini`.
 
 <br clear="right">
 
-![The five looks, and the first one on a light taskbar](docs/images/looks.png)
-
-![Three of the looks with every graph type, in different colors](docs/images/graphs-and-colors.png)
+![The five looks, the five graph types and the five color sets, on a dark and a light taskbar](docs/images/looks.png)
 
 ## What it can read
 
