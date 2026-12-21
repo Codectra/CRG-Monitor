@@ -10,7 +10,7 @@
 
 The load and temperature of the CPU, GPU, RAM and drive, right on the taskbar of Windows 10 and 11.
 
-![Three of the looks with every graph type, in different colors](docs/images/graphs-and-colors.png)
+![The strip on the taskbar during a game, in different looks and colors](docs/images/strip.gif)
 
 - **Light:** two native programs, no framework, together under 20 MB of memory and 1 % of one core.
 - **Any temperature:** motherboard sensors, NVMe drives or single memory modules, with your own names and red limits.
@@ -44,6 +44,8 @@ Settings are in `%LOCALAPPDATA%\CrgMonitor\settings.ini`.
 <br clear="right">
 
 ![The five looks, and the first one on a light taskbar](docs/images/looks.png)
+
+![Three of the looks with every graph type, in different colors](docs/images/graphs-and-colors.png)
 
 ## What it can read
 
