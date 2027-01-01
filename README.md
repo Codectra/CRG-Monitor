@@ -21,11 +21,15 @@ The load and temperature of the CPU, GPU, RAM and drive, right on the taskbar of
 
 ## Installation
 
-Download `CrgMonitorSetup.exe` from the [latest release](../../releases/latest) and run it. You need 64-bit Windows 11, or Windows 10 21H2 or newer, on an Intel or AMD processor.
+```
+winget install Codectra.CRGMonitor
+```
 
-- The installer offers to add the [PawnIO](https://pawnio.eu/) driver. Without it there are no CPU, RAM and motherboard temperatures.
+Or download `CrgMonitorSetup.exe` from the [latest release](../../releases/latest) and run it. You need 64-bit Windows 11, or Windows 10 21H2 or newer, on an Intel or AMD processor.
+
+- CPU, RAM and motherboard temperatures need the [PawnIO](https://pawnio.eu/) driver. winget installs it too, the installer offers it.
 - The installer is not signed, so SmartScreen may warn you.
-- Uninstall it in Windows Settings. It asks whether to remove PawnIO too, a silent uninstall removes it only with `/REMOVEPAWNIO`.
+- Uninstall it in Windows Settings. It asks whether to remove the PawnIO that the installer added, a silent uninstall removes it only with `/REMOVEPAWNIO`. PawnIO from winget stays, uninstall it there separately.
 
 ## Using it
 
