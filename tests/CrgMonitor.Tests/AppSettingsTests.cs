@@ -9,7 +9,7 @@ public class AppSettingsTests
         Assert.Equal([new("cpu"), new("gpu"), new("ram")], s.Entries);
         Assert.True(s.ShowTemperatures);
         Assert.True(s.CheckForUpdates);
-        Assert.Equal(1, s.RefreshSeconds);
+        Assert.Equal(1000, s.RefreshMs);
         Assert.False(s.FirstRunDone);
     }
 
@@ -19,7 +19,7 @@ public class AppSettingsTests
         var s = new AppSettings
         {
             ShowTemperatures = false,
-            RefreshSeconds = 5,
+            RefreshMs = 500,
             FirstRunDone = true,
             CheckForUpdates = false,
             AdminTemperatures = true,
@@ -34,7 +34,7 @@ public class AppSettingsTests
         Assert.Equal(s.Entries, r.Entries);
         Assert.Equal("H₂O; a=b", r.Find("board:1")!.Name);
         Assert.False(r.ShowTemperatures);
-        Assert.Equal(5, r.RefreshSeconds);
+        Assert.Equal(500, r.RefreshMs);
         Assert.True(r.FirstRunDone);
         Assert.False(r.CheckForUpdates);
         Assert.True(r.AdminTemperatures);
@@ -42,14 +42,26 @@ public class AppSettingsTests
     }
 
     [Theory]
-    [InlineData(1, 1)]
-    [InlineData(2, 2)]
-    [InlineData(5, 5)]
-    [InlineData(7, 1)]
-    [InlineData(0, 1)]
-    [InlineData(-5, 1)]
-    public void Only_offered_refresh_rates_are_accepted(int stored, int used) =>
-        Assert.Equal(used, AppSettings.Parse($"refresh={stored}").RefreshSeconds);
+    [InlineData("0.5", 500)]
+    [InlineData("1", 1000)]
+    [InlineData("2", 2000)]
+    [InlineData("5", 5000)]
+    [InlineData("10", 10_000)]
+    [InlineData("7", 1000)]
+    [InlineData("0", 1000)]
+    [InlineData("0.1", 1000)]
+    [InlineData("500", 1000)]
+    [InlineData("-5", 1000)]
+    public void Only_offered_refresh_rates_are_accepted(string stored, int used) =>
+        Assert.Equal(used, AppSettings.Parse($"refresh={stored}").RefreshMs);
+
+    /// <summary>In seconds, so that versions which knew only whole ones can still read them.</summary>
+    [Theory]
+    [InlineData(500, "0.5")]
+    [InlineData(1000, "1")]
+    [InlineData(10_000, "10")]
+    public void The_refresh_rate_is_stored_in_seconds(int ms, string stored) =>
+        Assert.Contains($"\nrefresh={stored}\n", new AppSettings { RefreshMs = ms }.Serialize());
 
     private static string[] Ids(AppSettings s) => s.Entries.Select(e => e.Id).ToArray();
 

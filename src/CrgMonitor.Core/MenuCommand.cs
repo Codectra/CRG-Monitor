@@ -65,8 +65,8 @@ public static class MenuCommand
             case >= Style and < Theme when Choose<StripStyle>(command - Style, out var style):
                 settings.Style = style;
                 return true;
-            case >= Refresh and < Style when AppSettings.RefreshChoices.Contains(command - Refresh):
-                settings.RefreshSeconds = command - Refresh;
+            case >= Refresh and < Style when command - Refresh < AppSettings.RefreshChoices.Length:
+                settings.RefreshMs = AppSettings.RefreshChoices[command - Refresh];
                 return true;
             default:
                 return false;

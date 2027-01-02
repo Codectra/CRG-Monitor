@@ -25,8 +25,8 @@ internal static class StripMenu
         AddChoices<StripWidth>(menu, texts.Width, MenuCommand.Width, texts.Name, settings.Width, enabled: !onlyNumbers);
         AddChoices<ColorTheme>(menu, texts.Colors, MenuCommand.Theme, texts.Name, settings.Theme);
         nint refresh = Native.CreatePopupMenu();
-        foreach (int seconds in AppSettings.RefreshChoices)
-            AddItem(refresh, MenuCommand.Refresh + seconds, $"{seconds} s", settings.RefreshSeconds == seconds, radio: true);
+        foreach (var (i, ms) in AppSettings.RefreshChoices.Index())
+            AddItem(refresh, MenuCommand.Refresh + i, ValueText.Seconds(ms, settings.Language), settings.RefreshMs == ms, radio: true);
         Native.AppendMenuW(menu, Native.MF_POPUP, refresh, texts.Refresh);
         AddChoices<Language>(menu, texts.LanguageMenu, MenuCommand.Language, MenuTexts.OwnName, settings.Language);
         AddSeparator(menu);

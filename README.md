@@ -6,14 +6,14 @@
 [![Coverage](https://github.com/Codectra/CRG-Monitor/blob/badges/coverage.svg?raw=true)](https://github.com/Codectra/CRG-Monitor/actions/workflows/tests.yml)
 [![Release](https://github.com/Codectra/CRG-Monitor/blob/badges/release.svg?raw=true)](https://github.com/Codectra/CRG-Monitor/releases/latest)
 [![Downloads](https://github.com/Codectra/CRG-Monitor/blob/badges/downloads.svg?raw=true)](https://github.com/Codectra/CRG-Monitor/releases)
-[![Stars](https://github.com/Codectra/CRG-Monitor/blob/badges/stars.svg?raw=true)](https://github.com/Codectra/CRG-Monitor/stargazers)
+[![Stars](https://github.com/Codectra/CRG-Monitor/blob/badges/stars.svg?raw=true)](https://github.com/Codectra/CRG-Monitor)
 [![Support: Ko-fi](docs/images/support.svg)](https://ko-fi.com/codectra)
 
 The load and temperature of the CPU, GPU, RAM and drive, right on the taskbar of Windows 10 and 11.
 
-![The strip on the taskbar during a game, in different looks and colors](docs/images/strip.gif)
+![The strip during a game in different looks and colors, on dark and light taskbars and floating vertically at the sides](docs/images/strip.gif)
 
-- **Light:** two native programs, no framework, together under 20 MB of memory and 1 % of one core.
+- **Light:** two native programs, no framework, together under 20 MB of memory and about 1 % of one core.
 - **Any temperature:** motherboard sensors, NVMe drives or single memory modules, with your own names and red limits.
 - **Your look:** 5 layouts, 3 widths, 5 graph types and 5 color sets, for dark and light taskbars.
 - **On the taskbar or off it:** left, center or right, in the free places between the icons of a taskbar at any edge of the screen. With a full taskbar, let the strip float in any corner of any screen, horizontally or vertically.
@@ -45,8 +45,9 @@ Right-click the strip:
 - **Add temperature** lists every sensor with its value now. Name it and choose when it turns red. Motherboards rarely say what a sensor measures, so compare the value with what you expect.
 - **Placement:** on the taskbar at the left, in the center or at the right, always in the closest free place between the icons, or floating, horizontal or vertical. On a taskbar at the left or right edge of the screen the strip shows numbers below each other. Drag a floating strip with the left button, close to an edge or a corner it snaps to it. It stays above other windows and hides while an app covers the whole screen. When another program hides the taskbar of Windows, the strip floats by itself until the taskbar is back, and the places on the taskbar are gray in the menu.
 - **Width:** narrow leaves room for icons, wide has longer graphs. If there is less room between the icons, or the strip would take over 40 % of the taskbar, it narrows itself.
-- **Look, Graph type, Colors:** see the picture. Any colors go with any graph type.
+- **Look, Graph type, Colors:** see the pictures below. Any colors go with any graph type.
 - **Finding your look:** point at a look, graph type, width or colors and the strip shows it at once. A click keeps it and leaves the menu open, so you can go on with the next one.
+- **Refresh interval:** from half a second to ten seconds. Half a second needs about twice as much of the processor as the usual one second.
 
 Settings are in `%LOCALAPPDATA%\CrgMonitor\settings.ini`, those of the portable version in `data\settings.ini` next to it.
 
@@ -65,7 +66,7 @@ Settings are in `%LOCALAPPDATA%\CrgMonitor\settings.ini`, those of the portable 
 | NVMe drive temperature | NVMe drives | no |
 | CPU temperature | AMD Ryzen; Intel Core of the 2nd generation (2011) or newer; most AMD FX, A-series and Athlon processors since 2012 | yes |
 | RAM temperature | DDR5 modules, and those DDR4 and DDR3 modules that have a sensor | yes |
-| Motherboard sensors | boards with a Nuvoton NCT6683, NCT6686, NCT6687 or NCT6775 to NCT6799 chip, or an ITE IT86xx or IT87xx chip | yes |
+| Motherboard sensors | boards with a Nuvoton NCT6683, NCT6686, NCT6687, NCT6701 or NCT6775 to NCT6799 chip, or an ITE IT86xx or IT87xx chip | yes |
 
 A value that cannot be read shows `–`, never a made-up number. Not supported: liquid coolers that report only over USB, the memory of Intel workstations and servers, and most notebook motherboards.
 

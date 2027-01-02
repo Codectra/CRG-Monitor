@@ -6,10 +6,10 @@ namespace CrgMonitor.Core;
 /// <summary>User settings, stored as simple "key=value" lines. Anything unreadable falls back to its default.</summary>
 public sealed class AppSettings
 {
-    public static readonly int[] RefreshChoices = [1, 2, 5];
+    public static readonly int[] RefreshChoices = [500, 1000, 2000, 5000, 10_000];
 
     public bool ShowTemperatures { get; set; } = true;
-    public int RefreshSeconds { get; set; } = 1;
+    public int RefreshMs { get; set; } = 1000;
     public bool FirstRunDone { get; set; }
     public bool CheckForUpdates { get; set; } = true;
     /// <summary>A portable copy starts a program with administrator rights for the temperatures of the CPU, RAM and motherboard.</summary>
@@ -116,7 +116,7 @@ public sealed class AppSettings
                 case "diskoffered": settings.DiskOffered = ParseBool(value, settings.DiskOffered); break;
                 case "firstrundone": settings.FirstRunDone = ParseBool(value, settings.FirstRunDone); break;
                 case "refresh":
-                    if (RefreshChoices.Contains(ParseNumber(value))) settings.RefreshSeconds = ParseNumber(value);
+                    if (Array.Find(RefreshChoices, ms => ValueText.Seconds(ms) == value) is > 0 and var refresh) settings.RefreshMs = refresh;
                     break;
             }
         }
@@ -136,7 +136,7 @@ public sealed class AppSettings
         .Append("position=").Append(Format(Spot)).Append('\n')
         .Append("temperatures=").Append(Format(ShowTemperatures)).Append('\n')
         .Append("admintemperatures=").Append(Format(AdminTemperatures)).Append('\n')
-        .Append("refresh=").Append(ValueText.Number(RefreshSeconds)).Append('\n')
+        .Append("refresh=").Append(ValueText.Seconds(RefreshMs)).Append('\n')
         .Append("updates=").Append(Format(CheckForUpdates)).Append('\n')
         .Append("diskoffered=").Append(Format(DiskOffered)).Append('\n')
         .Append("firstrundone=").Append(Format(FirstRunDone)).Append('\n')

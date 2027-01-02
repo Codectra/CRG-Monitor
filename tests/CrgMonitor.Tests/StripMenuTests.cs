@@ -82,6 +82,21 @@ public partial class StripMenuTests
         }
     }
 
+    /// <summary>Most of the languages write a comma in a number.</summary>
+    [Theory]
+    [InlineData(Language.English, "0.5 s")]
+    [InlineData(Language.Chinese, "0.5 s")]
+    [InlineData(Language.Japanese, "0.5 s")]
+    [InlineData(Language.Slovak, "0,5 s")]
+    [InlineData(Language.German, "0,5 s")]
+    public void The_strip_can_refresh_from_twice_a_second_to_every_ten_seconds(Language language, string text)
+    {
+        var settings = new AppSettings { Language = language, RefreshMs = 500 };
+        var refresh = Read(settings).Single(row => row.Text == MenuTexts.For(language).Refresh);
+        Assert.Equal([text, "1 s", "2 s", "5 s", "10 s"], refresh.Leaves.Select(row => row.Text));
+        Assert.Equal([true, false, false, false, false], refresh.Leaves.Select(row => row.IsChecked));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

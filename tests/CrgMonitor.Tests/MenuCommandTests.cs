@@ -48,10 +48,10 @@ public class MenuCommandTests
             Assert.True(Apply(settings, MenuCommand.Language + index));
             Assert.Equal(language, settings.Language);
         }
-        foreach (int seconds in AppSettings.RefreshChoices)
+        foreach (var (index, ms) in AppSettings.RefreshChoices.Index())
         {
-            Assert.True(Apply(settings, MenuCommand.Refresh + seconds));
-            Assert.Equal(seconds, settings.RefreshSeconds);
+            Assert.True(Apply(settings, MenuCommand.Refresh + index));
+            Assert.Equal(ms, settings.RefreshMs);
         }
     }
 
@@ -82,7 +82,7 @@ public class MenuCommandTests
         var settings = WithDisk();
         string before = settings.Serialize();
         var used = new HashSet<int>([MenuCommand.Temperatures, MenuCommand.AdminTemperatures, MenuCommand.CheckForUpdates]);
-        used.UnionWith(AppSettings.RefreshChoices.Select(seconds => MenuCommand.Refresh + seconds));
+        used.UnionWith(Enumerable.Range(MenuCommand.Refresh, AppSettings.RefreshChoices.Length));
         used.UnionWith(Enumerable.Range(MenuCommand.Style, Enum.GetValues<StripStyle>().Length));
         used.UnionWith(Enumerable.Range(MenuCommand.Theme, Enum.GetValues<ColorTheme>().Length));
         used.UnionWith(Enumerable.Range(MenuCommand.Graph, Enum.GetValues<GraphStyle>().Length));
