@@ -13,22 +13,19 @@ internal static class StripMenu
     /// <param name="hasTaskbar">False while another program hides the taskbar, so the strip can only float.</param>
     public static nint Create(AppSettings settings, SensorReading[] sensors, MenuMarks marks, bool autostart, Version? newVersion = null, bool canUpdate = true, bool side = false, bool hasTaskbar = true)
     {
-        bool onlyNumbers = HasOnlyNumbers(settings, side);
         var texts = MenuTexts.For(settings.Language);
         nint menu = Native.CreatePopupMenu();
         for (int i = 0; i < settings.Entries.Count; i++) WriteEntry(menu, i, settings, marks, side);
         AddSensors(menu, settings, sensors, texts);
         AddSeparator(menu);
-        AddChoices<StripPlacement>(menu, texts.Placement, MenuCommand.Placement, placement => texts.Name(placement, side), settings.Placement, canChoose: placement => hasTaskbar || !placement.IsOnTaskbar());
-        AddChoices<StripStyle>(menu, texts.Look, MenuCommand.Style, texts.Name, settings.Style, enabled: !onlyNumbers);
-        AddChoices<GraphStyle>(menu, texts.GraphType, MenuCommand.Graph, texts.Name, settings.Graph, enabled: HasGraphTypes(settings, side));
-        AddChoices<StripWidth>(menu, texts.Width, MenuCommand.Width, texts.Name, settings.Width, enabled: !onlyNumbers);
-        AddChoices<ColorTheme>(menu, texts.Colors, MenuCommand.Theme, texts.Name, settings.Theme);
-        nint refresh = Native.CreatePopupMenu();
-        foreach (var (i, ms) in AppSettings.RefreshChoices.Index())
-            AddItem(refresh, MenuCommand.Refresh + i, ValueText.Seconds(ms, settings.Language), settings.RefreshMs == ms, radio: true);
-        Native.AppendMenuW(menu, Native.MF_POPUP, refresh, texts.Refresh);
-        AddChoices<Language>(menu, texts.LanguageMenu, MenuCommand.Language, MenuTexts.OwnName, settings.Language);
+        AddChoices(menu, texts.Placement, MenuCommand.Placement, Names<StripPlacement>(placement => texts.Name(placement, side)), (int)settings.Placement,
+            canChoose: placement => hasTaskbar || !((StripPlacement)placement).IsOnTaskbar());
+        AddLooks(menu, texts.Look, MenuCommand.Style, Names<StripStyle>(texts.Name), settings, side);
+        AddLooks(menu, texts.GraphType, MenuCommand.Graph, Names<GraphStyle>(texts.Name), settings, side);
+        AddLooks(menu, texts.Width, MenuCommand.Width, Names<StripWidth>(texts.Name), settings, side);
+        AddLooks(menu, texts.Colors, MenuCommand.Theme, Names<ColorTheme>(texts.Name), settings, side);
+        AddChoices(menu, texts.Refresh, MenuCommand.Refresh, AppSettings.RefreshChoices.Select(ms => ValueText.Seconds(ms, settings.Language)), Array.IndexOf(AppSettings.RefreshChoices, settings.RefreshMs));
+        AddChoices(menu, texts.LanguageMenu, MenuCommand.Language, Names<Language>(MenuTexts.OwnName), (int)settings.Language);
         AddSeparator(menu);
         AddItem(menu, MenuCommand.Temperatures, texts.Temperatures, settings.ShowTemperatures);
         if (PortableTemperatures.IsOffered(settings.AdminTemperatures)) AddItem(menu, MenuCommand.AdminTemperatures, texts.AdminTemperatures, settings.AdminTemperatures);
@@ -58,14 +55,14 @@ internal static class StripMenu
         var texts = MenuTexts.For(settings.Language);
         var entry = settings.Entries[index];
         int Command(int action) => MenuCommand.Entry(index, action);
-        bool onlyNumbers = HasOnlyNumbers(settings, side), hasGraph = HasGraphs(settings, side);
-        bool stacked = onlyNumbers || settings.Placement == StripPlacement.Vertical;
+        bool stacked = HasOnlyNumbers(settings, side) || settings.Placement == StripPlacement.Vertical;
         nint submenu = Native.CreatePopupMenu();
         AddItem(submenu, Command(MenuCommand.Show), texts.Show, entry.Visible);
         AddSeparator(submenu);
-        AddItem(submenu, Command(MenuCommand.Mode + (int)DisplayMode.Number), texts.Number, entry.Mode == DisplayMode.Number, radio: true, enabled: hasGraph);
-        AddItem(submenu, Command(MenuCommand.Mode + (int)DisplayMode.Graph), texts.Graph, entry.Mode == DisplayMode.Graph, radio: true, enabled: hasGraph);
-        AddItem(submenu, Command(MenuCommand.Mode + (int)DisplayMode.Both), texts.NumberAndGraph, entry.Mode == DisplayMode.Both, radio: true, enabled: hasGraph);
+        AddLooks(submenu, texts.Look, Command(MenuCommand.OwnStyle), [texts.AsStrip, .. Names<StripStyle>(texts.Name)], settings, side);
+        AddLooks(submenu, texts.GraphType, Command(MenuCommand.OwnGraph), [texts.AsStrip, .. Names<GraphStyle>(texts.Name)], settings, side);
+        AddLooks(submenu, texts.Width, Command(MenuCommand.OwnWidth), [texts.AsStrip, .. Names<StripWidth>(texts.Name)], settings, side);
+        AddLooks(submenu, texts.Content, Command(MenuCommand.Mode), [texts.Number, texts.Graph, texts.NumberAndGraph], settings, side);
         AddSeparator(submenu);
         AddItem(submenu, Command(MenuCommand.Left), stacked ? texts.MoveUp : texts.MoveLeft, false, enabled: settings.CanMove(entry.Id, -1));
         AddItem(submenu, Command(MenuCommand.Right), stacked ? texts.MoveDown : texts.MoveRight, false, enabled: settings.CanMove(entry.Id, 1));
@@ -73,10 +70,7 @@ internal static class StripMenu
         {
             AddSeparator(submenu);
             AddItem(submenu, Command(MenuCommand.Rename), texts.Rename, false);
-            nint limits = Native.CreatePopupMenu();
-            foreach (var (choice, limit) in StripEntry.LimitChoices.Index())
-                AddItem(limits, Command(MenuCommand.Limit + choice), $"{limit} °C", entry.Limit == limit, radio: true);
-            Native.AppendMenuW(submenu, Native.MF_POPUP, limits, texts.RedFrom);
+            AddChoices(submenu, texts.RedFrom, Command(MenuCommand.Limit), StripEntry.LimitChoices.Select(limit => $"{limit} °C"), Array.IndexOf(StripEntry.LimitChoices, entry.Limit));
             AddItem(submenu, Command(MenuCommand.Remove), texts.Remove, false);
         }
         uint flags = Native.MF_POPUP | (entry.Visible ? Native.MF_CHECKED : 0);
@@ -91,23 +85,46 @@ internal static class StripMenu
         for (int row = 0; row < Native.GetMenuItemCount(menu); row++)
         {
             nint choices = Native.GetSubMenu(menu, row);
-            int first = choices == 0 ? 0 : Native.GetMenuItemID(choices, 0);
-            if (first >= MenuCommand.Entry(0, 0))
-                for (int i = 0; i < Native.GetMenuItemCount(choices); i++)
-                    if (Native.GetMenuItemID(choices, i) - MenuCommand.Entry(row, MenuCommand.Mode) is >= 0 and <= (int)DisplayMode.Both) SetState(choices, i, Native.MF_GRAYED, !HasGraphs(settings, side));
-            int? chosen = first switch
+            if (choices == 0) continue;
+            if (LooksAt(Native.GetMenuItemID(choices, 0), settings, side) is not var (chosen, enabled))
             {
-                MenuCommand.Style => (int)settings.Style,
-                MenuCommand.Theme => (int)settings.Theme,
-                MenuCommand.Graph => (int)settings.Graph,
-                MenuCommand.Width => (int)settings.Width,
-                _ => null,
-            };
-            if (chosen is null) continue;
+                Refresh(choices, settings, side); // the looks of an item are one level deeper
+                continue;
+            }
             for (int i = 0; i < Native.GetMenuItemCount(choices); i++) SetState(choices, i, Native.MF_CHECKED, i == chosen);
-            if (first == MenuCommand.Graph) SetState(menu, row, Native.MF_GRAYED, !HasGraphTypes(settings, side));
+            SetState(menu, row, Native.MF_GRAYED, !enabled);
         }
     }
+
+    /// <summary>Which choice of the appearance is chosen in a submenu, and whether choosing there has any effect. Null for every other submenu.</summary>
+    /// <param name="first">The first command of the submenu.</param>
+    private static (int Chosen, bool Enabled)? LooksAt(int first, AppSettings settings, bool side)
+    {
+        bool looks = !HasOnlyNumbers(settings, side);
+        if (MenuCommand.OfEntry(first) is not var (index, action))
+            return first switch
+            {
+                MenuCommand.Style => ((int)settings.Style, looks),
+                MenuCommand.Graph => ((int)settings.Graph, looks && (HasGraphTypes(settings.Style) || settings.Entries.Any(HasCommonGraphType))),
+                MenuCommand.Width => ((int)settings.Width, looks),
+                MenuCommand.Theme => ((int)settings.Theme, true),
+                _ => null,
+            };
+        var entry = settings.Entries[index];
+        var style = entry.Style ?? settings.Style;
+        return action switch
+        {
+            // Before the looks there is the one of the whole strip.
+            MenuCommand.OwnStyle => (1 + (int?)entry.Style ?? 0, looks),
+            MenuCommand.OwnGraph => (1 + (int?)entry.Graph ?? 0, looks && HasGraphTypes(style) && entry.Mode != DisplayMode.Number),
+            MenuCommand.OwnWidth => (1 + (int?)entry.Width ?? 0, looks),
+            MenuCommand.Mode => ((int)entry.Mode, looks && style != StripStyle.Columns),
+            _ => null,
+        };
+    }
+
+    /// <summary>The item has a graph because of its own look, and the type of that graph is the one of the whole strip.</summary>
+    private static bool HasCommonGraphType(StripEntry entry) => entry is { Visible: true, Graph: null, Style: { } style } && HasGraphTypes(style);
 
     /// <summary>Unlike CheckMenuItem and EnableMenuItem this also draws the item again when its menu is open.</summary>
     private static void SetState(nint menu, int position, uint flag, bool on)
@@ -120,10 +137,8 @@ internal static class StripMenu
         Native.SetMenuItemInfoW(menu, position, true, info);
     }
 
-    private static bool HasGraphs(AppSettings settings, bool side) => !HasOnlyNumbers(settings, side) && settings.Style != StripStyle.Columns;
-
     /// <summary>Two looks have no graph, or only a thin bar.</summary>
-    private static bool HasGraphTypes(AppSettings settings, bool side) => !HasOnlyNumbers(settings, side) && settings.Style is not (StripStyle.Big or StripStyle.Columns);
+    private static bool HasGraphTypes(StripStyle style) => style is not (StripStyle.Big or StripStyle.Columns);
 
     /// <summary>A taskbar at a side of the screen has no room for anything else, whatever look is chosen.</summary>
     private static bool HasOnlyNumbers(AppSettings settings, bool side) => side && settings.Placement.IsOnTaskbar();
@@ -143,13 +158,22 @@ internal static class StripMenu
     /// <summary>In a menu a single ampersand would underline the next letter.</summary>
     private static string Escape(string text) => text.Replace("&", "&&");
 
-    /// <summary>A submenu in which exactly one item is chosen. Item commands follow the order of the enum.</summary>
+    private static IEnumerable<string> Names<T>(Func<T, string> name) where T : struct, Enum => Enum.GetValues<T>().Select(name);
+
+    /// <summary>A submenu with choices of the appearance, as Refresh leaves it.</summary>
+    private static void AddLooks(nint menu, string title, int firstCommand, IEnumerable<string> choices, AppSettings settings, bool side)
+    {
+        var (chosen, enabled) = LooksAt(firstCommand, settings, side)!.Value;
+        AddChoices(menu, title, firstCommand, choices, chosen, enabled);
+    }
+
+    /// <summary>A submenu in which exactly one item is chosen. Its commands follow each other.</summary>
     /// <param name="canChoose">By default everything can be chosen.</param>
-    private static void AddChoices<T>(nint menu, string title, int firstCommand, Func<T, string> name, T current, bool enabled = true, Func<T, bool>? canChoose = null) where T : struct, Enum
+    private static void AddChoices(nint menu, string title, int firstCommand, IEnumerable<string> choices, int chosen, bool enabled = true, Func<int, bool>? canChoose = null)
     {
         nint submenu = Native.CreatePopupMenu();
-        foreach (var (index, choice) in Enum.GetValues<T>().Index())
-            AddItem(submenu, firstCommand + index, name(choice), EqualityComparer<T>.Default.Equals(choice, current), radio: true, enabled: canChoose?.Invoke(choice) != false);
+        foreach (var (index, choice) in choices.Index())
+            AddItem(submenu, firstCommand + index, choice, index == chosen, radio: true, enabled: canChoose?.Invoke(index) != false);
         Native.AppendMenuW(menu, Native.MF_POPUP | (enabled ? 0 : Native.MF_GRAYED), submenu, title);
     }
 
