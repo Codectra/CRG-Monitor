@@ -514,7 +514,7 @@ internal sealed unsafe class StripWindow
         // Also a floating strip offers the places that the taskbar has now. One that nobody can see has no side.
         nint taskbar = Native.FindWindowW(_taskbarClass, null);
         bool side = Native.IsWindowVisible(taskbar) && Native.GetWindowRect(taskbar, out var bar) && StripRenderer.IsAtSide(bar.Height, bar.Width);
-        nint menu = StripMenu.Create(_settings, sensors, marks, Autostart.Enabled, _updater.Available, canUpdate: !_updater.IsBusy, side);
+        nint menu = StripMenu.Create(_settings, sensors, marks, Autostart.Enabled, _updater.Available, canUpdate: !_updater.IsBusy, side, hasTaskbar: !_presence.IsGone);
         int command;
         bool dragged = false;
         try

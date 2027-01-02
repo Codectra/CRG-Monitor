@@ -168,7 +168,10 @@ public partial class OnScreenTests
         taskbar.Show(false);
         using var strip = new RunningStrip(new() { DiskOffered = true }, screens: new() { All = [.. Screens.All()] }, activeWindow: () => 0);
         OpenMenu(strip);
-        nint menu = MainMenu(strip), looks = OpenChoices(strip, MenuCommand.Style);
+        nint menu = MainMenu(strip);
+        nint places = Enumerable.Range(0, Native.GetMenuItemCount(menu)).Select(i => Native.GetSubMenu(menu, i)).Single(choices => choices != 0 && Native.GetMenuItemID(choices, 0) == MenuCommand.Placement);
+        Assert.Equal([true, true, true, false, false], Enumerable.Range(0, 5).Select(i => Is(Native.MF_GRAYED, places, i)));
+        nint looks = OpenChoices(strip, MenuCommand.Style);
         int before = strip.Place.Height;
         Highlight(strip, looks, (int)StripStyle.Overlay); // the highest one
         RunningStrip.WaitUntil(() => strip.Place.Height > before);

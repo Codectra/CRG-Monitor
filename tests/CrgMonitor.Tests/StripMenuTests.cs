@@ -15,10 +15,10 @@ public partial class StripMenuTests
 
     private static readonly SensorReading[] Sensors = [new("temp:cpu", 50), new("disk:R&D disk", 40), new("board:1", 30.5, "Thermistor 0")];
 
-    private static T WithMenu<T>(AppSettings settings, SensorReading[] sensors, Func<nint, MenuMarks, T> use, bool autostart = false, Version? newVersion = null, bool canUpdate = true, bool side = false)
+    private static T WithMenu<T>(AppSettings settings, SensorReading[] sensors, Func<nint, MenuMarks, T> use, bool autostart = false, Version? newVersion = null, bool canUpdate = true, bool side = false, bool hasTaskbar = true)
     {
         using var marks = new MenuMarks(1.5);
-        nint menu = StripMenu.Create(settings, sensors, marks, autostart, newVersion, canUpdate, side);
+        nint menu = StripMenu.Create(settings, sensors, marks, autostart, newVersion, canUpdate, side, hasTaskbar);
         try { return use(menu, marks); }
         finally { Native.DestroyMenu(menu); }
     }
@@ -184,6 +184,20 @@ public partial class StripMenuTests
         string[] Places(bool side) => Read(new(), side: side).Single(row => row.Text == "Placement").Children.Select(row => row.Text).ToArray();
         Assert.Equal(["On the taskbar, left", "On the taskbar, center", "On the taskbar, right", "Floating, horizontal", "Floating, vertical"], Places(side: false));
         Assert.Equal(["On the taskbar, top", "On the taskbar, center", "On the taskbar, bottom", "Floating, horizontal", "Floating, vertical"], Places(side: true));
+    }
+
+    /// <summary>Choosing a place on a taskbar that another program hides would do nothing. The mark stays, the strip goes back there with the taskbar.</summary>
+    [Fact]
+    public void Without_a_taskbar_only_the_floating_places_can_be_chosen()
+    {
+        foreach (var placement in Enum.GetValues<StripPlacement>())
+            foreach (bool hasTaskbar in (bool[])[true, false])
+            {
+                var row = WithMenu(new() { Placement = placement }, Sensors, (menu, _) => ReadItems(menu), hasTaskbar: hasTaskbar).Single(row => row.Text == "Placement");
+                Assert.True(row.Enabled);
+                Assert.Equal([hasTaskbar, hasTaskbar, hasTaskbar, true, true], row.Children.Select(choice => choice.Enabled));
+                Assert.Equal((int)placement, row.Children.FindIndex(choice => choice.IsChecked));
+            }
     }
 
     /// <summary>There are always only numbers, so a look or a graph would change nothing.</summary>
