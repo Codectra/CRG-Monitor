@@ -109,7 +109,7 @@ public class StripLayoutTests
     [Fact]
     public void In_the_line_style_the_text_row_and_the_graph_are_equally_wide()
     {
-        foreach (var item in Build(With(StripStyle.Line)).Items.Concat(Build(With(StripStyle.Line, width: StripWidth.Wide)).Items))
+        foreach (var item in Build(With(StripStyle.Line), ramTemperature: true).Items.Concat(Build(With(StripStyle.Line, width: StripWidth.Wide), ramTemperature: true).Items))
         {
             Assert.Equal(item.X, item.Graph!.Value.X);
             Assert.Equal(item.Width, item.Graph.Value.Width);
@@ -142,6 +142,39 @@ public class StripLayoutTests
     private static TextBox Of(StripItem item, TextRole role) => item.Texts.Single(t => t.Role == role);
 
     private static (int, int) RowOf(StripItem item, TextRole role) => (Of(item, role).Y, Of(item, role).Height);
+
+    /// <summary>Whatever an item shows, its name, its numbers and its graph are where the other items have them.</summary>
+    [Theory]
+    [MemberData(nameof(Styles))]
+    public void Every_item_has_everything_at_the_same_place(StripStyle style)
+    {
+        foreach (var width in Widths)
+            foreach (bool ramTemperature in (bool[])[true, false])
+                foreach (string name in (string[])["X", "SSD"])
+                    foreach (double scale in (double[])[1, 1.25, 1.5])
+                    {
+                        var items = Build(With(style, name: name, width: width), scale, (int)(48 * scale), ramTemperature: ramTemperature).Items;
+                        (int, int, int) Place(StripItem item, TextRole role) => (Of(item, role).X - item.X, Of(item, role).Y, Of(item, role).Height);
+                        string which = $"{width}, {name}, {scale}, RAM {ramTemperature}";
+                        void Same<T>(IEnumerable<T> places, string what) => Assert.True(places.Distinct().Count() == 1, $"{what} ({which}): {string.Join(" ", places)}");
+                        Same(items.Select(item => item.Width), "widths");
+                        Same(items.Select(item => Place(item, TextRole.Label)), "names");
+                        Same(items.Select(item => item.Graph is { } g ? g with { X = g.X - item.X } : default), "graphs");
+                        Same(items.Take(3).Select(item => Place(item, TextRole.Percent)), "loads");
+                        // In some looks the only number of an added item is as large as the loads, so it is where they are.
+                        bool large = style is StripStyle.Big or StripStyle.Overlay;
+                        Same(items.Take(3).Where(item => Has(item, TextRole.Temperature)).Select(item => Place(item, TextRole.Temperature))
+                            .Concat(large ? [] : [Place(items[3], TextRole.Temperature)]), "temperatures");
+                        if (large) Same([Place(items[0], TextRole.Percent), Place(items[3], TextRole.Temperature)], "large numbers");
+                    }
+    }
+
+    [Fact]
+    public void Names_next_to_large_numbers_are_in_the_middle_when_nothing_is_below_them()
+    {
+        foreach (var item in Build(With(StripStyle.Big, temperatures: false)).Items)
+            Assert.Equal(RowOf(item, item.Entry.Id == Added ? TextRole.Temperature : TextRole.Percent), RowOf(item, TextRole.Label));
+    }
 
     /// <summary>The load is always above the temperature, also in an item that has only one of them.</summary>
     [Theory]
