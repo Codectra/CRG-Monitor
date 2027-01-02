@@ -62,8 +62,9 @@ internal sealed class MenuDrag
         _handShown = show;
     }
 
+    /// <summary>At the edge of the screen the looks of an item can open over the dots, and there a click means the look.</summary>
     private bool IsGrip(Point point) =>
-        ItemAt(point) is >= 0 and var item && Native.GetMenuItemRect(0, _menu, item, out var row) && point.X < row.Left + _gripWidth;
+        ItemAt(point) is >= 0 and var item && Native.GetMenuItemRect(0, _menu, item, out var row) && point.X < row.Left + _gripWidth && MenuFilter.MenuAt(point) == _menu;
 
     private int ItemAt(Point point)
     {

@@ -25,6 +25,14 @@ internal sealed unsafe class MenuFilter : IDisposable
         s_current = null;
     }
 
+    /// <summary>The menu that the user sees at a point of the screen, zero when there is none. A submenu can cover a part of another menu.</summary>
+    public static nint MenuAt(Point point)
+    {
+        nint window = Native.WindowFromPoint(point);
+        // Any other window of this thread does not know the message and answers with zero.
+        return window != 0 && Native.GetWindowThreadProcessId(window, out _) == Native.GetCurrentThreadId() ? Native.SendMessageW(window, Native.MN_GETHMENU, 0, 0) : 0;
+    }
+
     [UnmanagedCallersOnly]
     private static nint Filter(int code, nint wParam, nint lParam)
     {

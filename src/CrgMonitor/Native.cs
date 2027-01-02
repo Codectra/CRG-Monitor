@@ -191,7 +191,7 @@ internal struct ProcessInfo
 internal static unsafe partial class Native
 {
     public const uint WM_DESTROY = 0x2, WM_CLOSE = 0x10, WM_SETTINGCHANGE = 0x1A, WM_MOUSEACTIVATE = 0x21,
-        WM_DISPLAYCHANGE = 0x7E, WM_INITDIALOG = 0x110, WM_KEYDOWN = 0x100, WM_COMMAND = 0x111, WM_TIMER = 0x113, WM_MENUSELECT = 0x11F, WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201, WM_LBUTTONUP = 0x202, WM_LBUTTONDBLCLK = 0x203, WM_RBUTTONDOWN = 0x204, WM_RBUTTONUP = 0x205, WM_RBUTTONDBLCLK = 0x206, WM_CAPTURECHANGED = 0x215, WM_POWERBROADCAST = 0x218, WM_APP = 0x8000;
+        WM_DISPLAYCHANGE = 0x7E, WM_INITDIALOG = 0x110, WM_KEYDOWN = 0x100, WM_COMMAND = 0x111, WM_TIMER = 0x113, WM_MENUSELECT = 0x11F, MN_GETHMENU = 0x1E1, WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201, WM_LBUTTONUP = 0x202, WM_LBUTTONDBLCLK = 0x203, WM_RBUTTONDOWN = 0x204, WM_RBUTTONUP = 0x205, WM_RBUTTONDBLCLK = 0x206, WM_CAPTURECHANGED = 0x215, WM_POWERBROADCAST = 0x218, WM_APP = 0x8000;
     public const int PBT_APMRESUMEAUTOMATIC = 0x12, MA_NOACTIVATE = 3;
     public const uint WS_POPUP = 0x80000000, WS_EX_TOPMOST = 0x8, WS_EX_TOOLWINDOW = 0x80, WS_EX_LAYERED = 0x80000, WS_EX_NOACTIVATE = 0x8000000;
     public const uint WS_CAPTION = 0xC00000;
@@ -296,6 +296,10 @@ internal static unsafe partial class Native
     [LibraryImport("user32")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool PostMessageW(nint hwnd, uint message, nint wParam, nint lParam);
+    [LibraryImport("user32")]
+    public static partial nint SendMessageW(nint hwnd, uint message, nint wParam, nint lParam);
+    [LibraryImport("user32")]
+    public static partial nint WindowFromPoint(Point screen);
     [LibraryImport("user32")]
     public static partial void PostQuitMessage(int exitCode);
     [LibraryImport("user32")]
