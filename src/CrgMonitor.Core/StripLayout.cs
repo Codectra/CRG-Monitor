@@ -41,7 +41,10 @@ public sealed class StripLayout
     /// <summary>The tallest style. The standard taskbar is 48 px high.</summary>
     public const int ContentHeight = 40;
 
-    private const double Padding = 8, Gap = 5, VerticalBody = 29, StackGap = 8;
+    /// <summary>The narrowest taskbar at a side of the screen at 100 % scaling, a load of 100 % and a bit of space.</summary>
+    public const int SideWidth = 40;
+
+    private const double Padding = 8, Gap = 5, VerticalBody = 29, StackGap = 8, SideMargin = 4;
 
     /// <summary>
     /// What one metric shows. AnyTemperature keeps all metrics equally wide, even if RAM has no temperature.
@@ -63,25 +66,33 @@ public sealed class StripLayout
     private readonly StripPlacement _placement;
     /// <summary>No item may be narrower. In a stack all of them are as wide as the widest one.</summary>
     private readonly int _minimum;
+    /// <summary>The width of a taskbar at a side of the screen, zero for any other.</summary>
+    private readonly int _side;
 
-    private StripLayout(StripEntry[] visible, bool ramTemperature, double scale, int height, Func<string, int, int> measure, StripWidth width, StripPlacement placement, int minimum) =>
-        (_visible, _ramTemperature, _scale, _height, _measure, _width, _placement, _minimum) = (visible, ramTemperature, scale, height, measure, width, placement, minimum);
+    private StripLayout(StripEntry[] visible, bool ramTemperature, double scale, int height, Func<string, int, int> measure, StripWidth width, StripPlacement placement, int minimum, int side)
+    {
+        (_visible, _ramTemperature, _scale, _height, _measure, _width, _placement, _side) = (visible, ramTemperature, scale, height, measure, width, placement, side);
+        _minimum = side > 0 ? Math.Max(1, side - 2 * Px(SideMargin)) : minimum;
+    }
 
-    private bool Stacked => _placement == StripPlacement.Vertical;
+    private bool Stacked => _side > 0 || _placement == StripPlacement.Vertical;
 
     /// <summary>
     /// Lays the metrics out left to right. When they do not fit, the strip gets narrower, and at last it shows only numbers.
-    /// A vertical strip has them below each other, all equally wide.
+    /// A vertical strip has them below each other, all equally wide. So does one on a taskbar at a side of the screen,
+    /// which has room only for numbers.
     /// </summary>
     /// <param name="ramTemperature">Whether this PC has memory modules with a readable sensor.</param>
     /// <param name="height">Of the taskbar. A floating strip is as high as it needs.</param>
     /// <param name="available">The largest width of a strip that is not vertical.</param>
     /// <param name="measure">Returns the width of a text at a font size, both in device pixels.</param>
-    public static StripPlan Build(AppSettings settings, bool ramTemperature, double scale, int height, int available, Func<string, int, int> measure)
+    /// <param name="side">The width of a taskbar at a side of the screen, zero for any other.</param>
+    public static StripPlan Build(AppSettings settings, bool ramTemperature, double scale, int height, int available, Func<string, int, int> measure, int side = 0)
     {
         var visible = settings.Entries.Where(entry => entry.Visible).ToArray();
         StripPlan Try(StripStyle style, StripWidth width, int minimum = 0) =>
-            new StripLayout(visible, ramTemperature, scale, height, measure, width, settings.Placement, minimum).Build(settings, style);
+            new StripLayout(visible, ramTemperature, scale, height, measure, width, settings.Placement, minimum, side).Build(settings, style);
+        if (side > 0) return Try(StripStyle.Columns, StripWidth.Narrow);
         if (settings.Placement == StripPlacement.Vertical)
         {
             int widest = Try(settings.Style, settings.Width).Items.Select(item => item.Width).DefaultIfEmpty().Max();
@@ -105,7 +116,7 @@ public sealed class StripLayout
         {
             bool added = entry.Metric is null, number = style == StripStyle.Columns || entry.Mode != DisplayMode.Graph;
             int labelFont = Px(style is StripStyle.Line or StripStyle.Big ? 10 : 9);
-            string label = style == StripStyle.Vertical ? Shorten(entry.Label, labelFont, Px(VerticalBody)) : entry.Label;
+            string label = style == StripStyle.Vertical ? Shorten(entry.Label, labelFont, Px(VerticalBody)) : _side > 0 ? Shorten(entry.Label, labelFont, _minimum) : entry.Label;
             var content = new Content(
                 labelFont,
                 added ? _measure(label, labelFont) : MetricLabelWidth(labelFont),
@@ -129,13 +140,15 @@ public sealed class StripLayout
                 if (Stacked) y += Px(StackGap);
                 else x += style == StripStyle.Columns ? Px(8, 12, 18) : Px(9, 15, 20);
             }
-            items.Add(Move(new(entry, label, 0, width, texts.ToArray(), graph), x, Stacked ? y : 0));
+            int left = _side > 0 ? Math.Max(0, (_side - width) / 2) : x;
+            items.Add(Move(new(entry, label, 0, width, texts.ToArray(), graph), left, Stacked ? y : 0));
             heights.Add(height);
             if (Stacked) y += height;
             else x += width;
         }
+        if (_side > 0) return new(items.ToArray(), items.Select(item => item.Width).Append(_side).Max(), y + padding);
         if (Stacked) return new(items.ToArray(), x + _minimum + padding, y + padding);
-        int total = _placement == StripPlacement.Taskbar ? _height : heights.DefaultIfEmpty().Max() + 2 * padding;
+        int total = _placement.IsOnTaskbar() ? _height : heights.DefaultIfEmpty().Max() + 2 * padding;
         return new(items.Select((item, index) => Move(item, 0, Math.Max(0, (total - heights[index]) / 2))).ToArray(), x + padding, total);
     }
 

@@ -65,6 +65,55 @@ public unsafe class StripRendererTests
         });
     }
 
+    private static readonly StripPlacement[] OnTaskbar = [StripPlacement.TaskbarStart, StripPlacement.TaskbarCenter, StripPlacement.TaskbarEnd];
+
+    [Theory]
+    [InlineData(48, 96)]
+    [InlineData(40, 96)]
+    [InlineData(60, 120)]
+    [InlineData(72, 144)]
+    [InlineData(96, 192)]
+    [InlineData(28, 96)]
+    public void A_strip_on_a_taskbar_at_a_side_is_exactly_as_wide_as_the_taskbar(int width, uint dpi)
+    {
+        foreach (var placement in OnTaskbar)
+            foreach (var style in Enum.GetValues<StripStyle>())
+            {
+                using var renderer = new StripRenderer();
+                var settings = Settings(style);
+                settings.Placement = placement;
+                settings.Add("board:1", "A very long name");
+                var size = renderer.Draw(settings, Values, Wave, 1080, width, dpi, lightTheme: false);
+                Assert.Equal(width, size.Width);
+                Assert.InRange(size.Height, 5 * 30 * width / 48, 5 * 60 * width / 40);
+                Assert.Equal(size.Height, renderer.Least(settings, 1080, width, dpi));
+                var pixels = Pixels(renderer, size);
+                Assert.True(pixels.Count(pixel => pixel >> 24 > 200) > 50, "There is no text.");
+                Assert.All(pixels, pixel => Assert.True(pixel >> 24 > 0));
+                // No number is cut off.
+                for (int y = 0; y < size.Height; y++) Assert.True(pixels[y * width] >> 24 <= 1 && pixels[y * width + width - 1] >> 24 <= 1);
+            }
+    }
+
+    [Theory]
+    [InlineData(StripStyle.Line)]
+    [InlineData(StripStyle.Big)]
+    [InlineData(StripStyle.Overlay)]
+    [InlineData(StripStyle.Vertical)]
+    public void A_strip_fits_into_the_free_part_of_the_taskbar_down_to_the_numbers(StripStyle style)
+    {
+        using var renderer = new StripRenderer();
+        var settings = Settings(style);
+        settings.Width = StripWidth.Wide;
+        int Width(int free) => renderer.Draw(settings, Values, Wave, 72, 7680, 144, lightTheme: false, free: free).Width;
+        int full = Width(int.MaxValue), least = renderer.Least(settings, 72, 7680, 144);
+        Assert.Equal(full, Width(full));
+        Assert.InRange(least, 100, full - 100);
+        for (int free = full - 1; free >= least; free -= 7) Assert.InRange(Width(free), least, free);
+        Assert.Equal(least, Width(10));
+        Assert.Equal(full, Width(int.MaxValue));
+    }
+
     /// <summary>The dot must not move anything or cover a number.</summary>
     [Theory]
     [MemberData(nameof(EveryLook))]

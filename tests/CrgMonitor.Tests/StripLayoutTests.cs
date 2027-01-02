@@ -194,6 +194,42 @@ public class StripLayoutTests
         }
     }
 
+    /// <summary>A taskbar at a side is about as wide as the usual one is high.</summary>
+    [Theory]
+    [MemberData(nameof(EveryCombination))]
+    public void On_a_taskbar_at_a_side_only_numbers_are_below_each_other(StripStyle style, DisplayMode mode, bool temperatures, bool ramTemperature, double scale, int side)
+    {
+        foreach (var placement in (StripPlacement[])[StripPlacement.TaskbarStart, StripPlacement.TaskbarCenter, StripPlacement.TaskbarEnd])
+            foreach (var width in Widths)
+            {
+                var settings = With(style, mode, temperatures, name: "WWWWWWWWWWWW", width: width);
+                settings.Placement = placement;
+                var plan = StripLayout.Build(settings, ramTemperature, scale, 2000, Unlimited, Measure, side);
+                Assert.Equal(4, plan.Items.Length);
+                Assert.Equal(side, plan.Width);
+                int previousBottom = 0;
+                foreach (var item in plan.Items)
+                {
+                    Assert.Null(item.Graph);
+                    Assert.True(Has(item, item.Entry.Metric is null ? TextRole.Temperature : TextRole.Percent));
+                    Assert.Equal(temperatures && (item.Entry.Metric != MetricKind.Ram || ramTemperature) || item.Entry.Metric is null, Has(item, TextRole.Temperature));
+                    var (top, bottom) = Rows(item);
+                    Assert.True(top > previousBottom);
+                    previousBottom = bottom;
+                    // In the middle of the taskbar, and nothing reaches its edges.
+                    Assert.InRange(item.X, 2, side / 4);
+                    Assert.InRange(item.X + item.Width + item.X - side, -1, 1);
+                    Assert.All(item.Texts, t => Assert.True(t.X >= item.X && t.X + t.Width <= item.X + item.Width, $"{t}"));
+                    for (int i = 0; i < item.Texts.Length; i++)
+                        for (int j = i + 1; j < item.Texts.Length; j++)
+                            Assert.False(Overlap(item.Texts[i], item.Texts[j]), $"{item.Texts[i]} and {item.Texts[j]}");
+                }
+                Assert.True(plan.Height > previousBottom);
+                Assert.EndsWith("…", plan.Items[3].Label);
+                Assert.Equal(["CPU:", "GPU:", "RAM:"], plan.Items.Take(3).Select(item => item.Label));
+            }
+    }
+
     private static (int Top, int Bottom) Rows(StripItem item)
     {
         var all = item.Texts.Select(t => (Top: t.Y, Bottom: t.Y + t.Height)).ToList();
