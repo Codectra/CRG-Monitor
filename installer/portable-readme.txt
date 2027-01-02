@@ -17,7 +17,7 @@ its settings in your Windows profile.
 
 TEMPERATURES OF THE CPU, RAM AND MOTHERBOARD
 They are off at first, because reading them needs administrator rights and the free PawnIO driver. Turn them on in the menu:
-CPU, RAM and motherboard temperatures (administrator)
+All temperatures (admin)
 If the driver is missing, the program offers to download it from its author and install it. It stays in Windows until you
 uninstall it in Windows Settings. Windows asks for the administrator rights every time the strip starts. They are only for the
 program in the folder "temperatures", which ends with the strip. Keep the folder where only you can change its files.

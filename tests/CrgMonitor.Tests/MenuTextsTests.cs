@@ -69,6 +69,7 @@ public class MenuTextsTests
             Assert.Contains("PawnIO", texts.DriverFailed);
         }
         AllDifferent(Enum.GetValues<Language>().Select(language => MenuTexts.For(language).AdminTemperatures));
+        Assert.All(Enum.GetValues<Language>(), language => Assert.InRange(MenuTexts.For(language).AdminTemperatures.Length, 1, 32)); // the longest item makes the whole menu wide
         AllDifferent(Enum.GetValues<Language>().Select(language => MenuTexts.For(language).DriverNeeded));
         AllDifferent(Enum.GetValues<Language>().Select(language => MenuTexts.For(language).DriverFailed));
         AllDifferent(Enum.GetValues<Language>().Select(language => MenuTexts.For(language).AlreadyRunning));

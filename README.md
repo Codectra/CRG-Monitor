@@ -67,7 +67,7 @@ A value that cannot be read shows `–`, never a made-up number. Not supported: 
 
 It keeps its settings and everything else in the folder `data` next to the program, so you can copy the whole folder to another computer.
 
-- **Temperatures of the CPU, RAM and motherboard** are off at first, because reading them needs administrator rights. Turn them on with **CPU, RAM and motherboard temperatures (administrator)** in the menu. If the PawnIO driver is missing, the program offers to download it from its author. Windows then asks for the rights every time the strip starts, only an installed service can do without that.
+- **Temperatures of the CPU, RAM and motherboard** are off at first, because reading them needs administrator rights. Turn them on with **All temperatures (admin)** in the menu. If the PawnIO driver is missing, the program offers to download it from its author. Windows then asks for the rights every time the strip starts, only an installed service can do without that.
 - **PawnIO stays in Windows** when you delete the portable version, and another computer needs its own. Uninstall it in Windows Settings.
 - **Updates in one click** work here too. The program replaces its files and keeps `data`.
 - **Start with Windows** adds a shortcut to your Startup folder. Apart from PawnIO it is the only thing that the program ever puts outside its own folder. Turn it off before you delete the program.
