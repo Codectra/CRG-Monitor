@@ -63,7 +63,7 @@ LicenseUrl: $repository/blob/main/LICENSE
 Copyright: Copyright (c) 2026 Codectra
 ShortDescription: A small, light monitor of CPU, GPU and RAM load and temperature right on the taskbar.
 Description: |-
-  CRG Monitor shows the load and temperature of the CPU, GPU and RAM and the temperature of your drive on the taskbar, next to the tray arrow.
+  CRG Monitor shows the load and temperature of the CPU, GPU and RAM and the temperature of your drive on the taskbar, or in a strip that floats anywhere on a screen.
   You can add motherboard sensors, NVMe drives or single memory modules, and choose from five looks, five graph types and five color sets.
   CPU, memory and motherboard temperatures need the free PawnIO driver, which winget installs with it.
 Moniker: crg-monitor
