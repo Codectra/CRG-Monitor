@@ -59,6 +59,22 @@ internal sealed unsafe class StripRenderer : IDisposable
         return IsAtSide(height, width) ? plan.Height : plan.Width;
     }
 
+    /// <summary>The size that a floating strip has with its largest look.</summary>
+    /// <param name="height">Of the free part of the screen, and so is the width.</param>
+    public Size Largest(AppSettings settings, int height, int width, uint dpi)
+    {
+        var tried = AppSettings.Parse(settings.Serialize());
+        var largest = new Size();
+        foreach (var style in Enum.GetValues<StripStyle>())
+            foreach (var stripWidth in Enum.GetValues<StripWidth>())
+            {
+                (tried.Style, tried.Width) = (style, stripWidth);
+                var plan = Fit(tried, height, width, dpi, width);
+                largest = new(Math.Max(largest.Width, plan.Width), Math.Max(largest.Height, plan.Height));
+            }
+        return largest;
+    }
+
     /// <param name="height">Of the taskbar. For a floating strip of the free part of its screen, and so is the width.</param>
     /// <param name="news">Puts a small dot into the corner, because the menu has something new.</param>
     /// <param name="free">The length of the free part of the taskbar.</param>

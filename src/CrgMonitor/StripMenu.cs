@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using CrgMonitor.Core;
 
 namespace CrgMonitor;
@@ -19,8 +20,7 @@ internal static class StripMenu
         AddSeparator(menu);
         AddChoices<StripPlacement>(menu, texts.Placement, MenuCommand.Placement, placement => texts.Name(placement, side), settings.Placement);
         AddChoices<StripStyle>(menu, texts.Look, MenuCommand.Style, texts.Name, settings.Style, enabled: !onlyNumbers);
-        // Two looks have no graph, or only a thin bar.
-        AddChoices<GraphStyle>(menu, texts.GraphType, MenuCommand.Graph, texts.Name, settings.Graph, enabled: !onlyNumbers && settings.Style is not (StripStyle.Big or StripStyle.Columns));
+        AddChoices<GraphStyle>(menu, texts.GraphType, MenuCommand.Graph, texts.Name, settings.Graph, enabled: HasGraphTypes(settings, side));
         AddChoices<StripWidth>(menu, texts.Width, MenuCommand.Width, texts.Name, settings.Width, enabled: !onlyNumbers);
         AddChoices<ColorTheme>(menu, texts.Colors, MenuCommand.Theme, texts.Name, settings.Theme);
         nint refresh = Native.CreatePopupMenu();
@@ -57,7 +57,7 @@ internal static class StripMenu
         var texts = MenuTexts.For(settings.Language);
         var entry = settings.Entries[index];
         int Command(int action) => MenuCommand.Entry(index, action);
-        bool onlyNumbers = HasOnlyNumbers(settings, side), hasGraph = !onlyNumbers && settings.Style != StripStyle.Columns;
+        bool onlyNumbers = HasOnlyNumbers(settings, side), hasGraph = HasGraphs(settings, side);
         bool stacked = onlyNumbers || settings.Placement == StripPlacement.Vertical;
         nint submenu = Native.CreatePopupMenu();
         AddItem(submenu, Command(MenuCommand.Show), texts.Show, entry.Visible);
@@ -83,6 +83,46 @@ internal static class StripMenu
         else Native.AppendMenuW(menu, flags, submenu, Escape(entry.Title));
         Native.SetMenuItemBitmaps(menu, index, Native.MF_BYPOSITION, marks.Grip, marks.CheckedGrip);
     }
+
+    /// <summary>Brings an open menu up to date after a choice of the appearance.</summary>
+    public static void Refresh(nint menu, AppSettings settings, bool side)
+    {
+        for (int row = 0; row < Native.GetMenuItemCount(menu); row++)
+        {
+            nint choices = Native.GetSubMenu(menu, row);
+            int first = choices == 0 ? 0 : Native.GetMenuItemID(choices, 0);
+            if (first >= MenuCommand.Entry(0, 0))
+                for (int i = 0; i < Native.GetMenuItemCount(choices); i++)
+                    if (Native.GetMenuItemID(choices, i) - MenuCommand.Entry(row, MenuCommand.Mode) is >= 0 and <= (int)DisplayMode.Both) SetState(choices, i, Native.MF_GRAYED, !HasGraphs(settings, side));
+            int? chosen = first switch
+            {
+                MenuCommand.Style => (int)settings.Style,
+                MenuCommand.Theme => (int)settings.Theme,
+                MenuCommand.Graph => (int)settings.Graph,
+                MenuCommand.Width => (int)settings.Width,
+                _ => null,
+            };
+            if (chosen is null) continue;
+            for (int i = 0; i < Native.GetMenuItemCount(choices); i++) SetState(choices, i, Native.MF_CHECKED, i == chosen);
+            if (first == MenuCommand.Graph) SetState(menu, row, Native.MF_GRAYED, !HasGraphTypes(settings, side));
+        }
+    }
+
+    /// <summary>Unlike CheckMenuItem and EnableMenuItem this also draws the item again when its menu is open.</summary>
+    private static void SetState(nint menu, int position, uint flag, bool on)
+    {
+        var info = new MenuItemInfo { Size = Marshal.SizeOf<MenuItemInfo>(), Mask = Native.MIIM_STATE };
+        if (!Native.GetMenuItemInfoW(menu, position, true, ref info)) return;
+        uint state = on ? info.State | flag : info.State & ~flag;
+        if (state == info.State) return;
+        info.State = state;
+        Native.SetMenuItemInfoW(menu, position, true, info);
+    }
+
+    private static bool HasGraphs(AppSettings settings, bool side) => !HasOnlyNumbers(settings, side) && settings.Style != StripStyle.Columns;
+
+    /// <summary>Two looks have no graph, or only a thin bar.</summary>
+    private static bool HasGraphTypes(AppSettings settings, bool side) => !HasOnlyNumbers(settings, side) && settings.Style is not (StripStyle.Big or StripStyle.Columns);
 
     /// <summary>A taskbar at a side of the screen has no room for anything else, whatever look is chosen.</summary>
     private static bool HasOnlyNumbers(AppSettings settings, bool side) => side && settings.Placement.IsOnTaskbar();

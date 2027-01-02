@@ -65,6 +65,17 @@ public class MenuCommandTests
         Assert.True(settings.ShowTemperatures);
     }
 
+    /// <summary>These can be tried on the strip without choosing them, so they must not change anything else.</summary>
+    [Fact]
+    public void Only_looks_graphs_widths_and_colors_are_the_appearance()
+    {
+        int[] expected = [
+            .. Enumerable.Range(MenuCommand.Style, Enum.GetValues<StripStyle>().Length), .. Enumerable.Range(MenuCommand.Theme, Enum.GetValues<ColorTheme>().Length),
+            .. Enumerable.Range(MenuCommand.Graph, Enum.GetValues<GraphStyle>().Length), .. Enumerable.Range(MenuCommand.Width, Enum.GetValues<StripWidth>().Length)];
+        var settings = WithDisk();
+        Assert.Equal(expected, Enumerable.Range(0, MenuCommand.Entry(5, 0)).Where(MenuCommand.IsAppearance).Where(command => Apply(settings, command)));
+    }
+
     [Fact]
     public void Numbers_that_the_menu_never_uses_change_nothing()
     {

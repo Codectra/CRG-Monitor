@@ -18,6 +18,9 @@ public static class MenuCommand
     /// <param name="index">Place of the item on the strip.</param>
     public static int Entry(int index, int action) => FirstEntry + index * PerEntry + action;
 
+    /// <summary>Choices that only change how the strip looks. The strip shows them as soon as they are highlighted.</summary>
+    public static bool IsAppearance(int command) => command is >= Style and < Language;
+
     /// <summary>Changes the settings. False when there is nothing to save.</summary>
     /// <param name="sensors">The sensors that the menu offered.</param>
     /// <param name="askName">Gets a sensor and a name to start with. Returns null when the user cancels.</param>

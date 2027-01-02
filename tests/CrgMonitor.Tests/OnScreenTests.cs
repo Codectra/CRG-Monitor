@@ -6,7 +6,7 @@ public partial class OnScreenTests
 {
     private const string MenuClass = "#32768", DialogClass = "#32770";
     private const uint KeyDown = 0x100, GetMenu = 0x1E1, Highlighted = 0x80;
-    private const int Enter = 0x0D, Escape = 0x1B, Up = 0x26, LeftButton = 1, OkId = 1, CancelId = 2, EditId = 100, MessageTextId = 0xFFFF;
+    private const int Enter = 0x0D, Escape = 0x1B, Up = 0x26, Down = 0x28, LeftButton = 1, OkId = 1, CancelId = 2, EditId = 100, MessageTextId = 0xFFFF;
     private const uint Owner = 4;
 
     private static void OpenMenu(RunningStrip strip)
@@ -25,8 +25,8 @@ public partial class OnScreenTests
     private static void Choose(RunningStrip strip, int fromBottom)
     {
         nint menu = RunningStrip.Send(strip.Find(MenuClass), GetMenu);
-        int item = GetMenuItemCount(menu) - 1 - fromBottom;
-        bool IsHighlighted() => (GetMenuState(menu, item, Native.MF_BYPOSITION) & Highlighted) != 0;
+        int item = Native.GetMenuItemCount(menu) - 1 - fromBottom;
+        bool IsHighlighted() => Is(Highlighted, menu, item);
         RunningStrip.WaitUntil(() =>
         {
             if (!IsHighlighted()) Press(strip, Up);
@@ -49,26 +49,124 @@ public partial class OnScreenTests
         RunningStrip.WaitUntil(() => !strip.IsRunning);
     }
 
+    /// <summary>Opens the submenu that starts with the given command.</summary>
+    private static nint OpenChoices(RunningStrip strip, int first)
+    {
+        nint menu = MainMenu(strip);
+        int rows = Native.GetMenuItemCount(menu);
+        int row = Enumerable.Range(0, rows).Single(i => Native.GetSubMenu(menu, i) is not 0 and var choices && Native.GetMenuItemID(choices, 0) == first);
+        Choose(strip, fromBottom: rows - 1 - row);
+        return Native.GetSubMenu(menu, row);
+    }
+
+    /// <summary>Only one menu may be open, otherwise nobody knows which one this is.</summary>
+    private static nint MainMenu(RunningStrip strip) => RunningStrip.Send(strip.Find(MenuClass), GetMenu);
+
+    private static bool Is(uint state, nint menu, int item) => (Native.GetMenuState(menu, item, Native.MF_BYPOSITION) & state) != 0;
+
+    private static void Highlight(RunningStrip strip, nint choices, int item) => RunningStrip.WaitUntil(() =>
+    {
+        if (!Is(Highlighted, choices, item)) Press(strip, Down);
+        Thread.Sleep(100);
+        return Is(Highlighted, choices, item);
+    });
+
+    [ServerFact]
+    public void Looks_can_be_tried_and_chosen_one_after_another_in_one_open_menu()
+    {
+        using var taskbar = new FakeTaskbar();
+        var settings = new AppSettings { DiskOffered = true };
+        using var strip = new RunningStrip(settings);
+        OpenMenu(strip);
+        int normal = strip.Place.Width;
+        nint menu = MainMenu(strip), widths = OpenChoices(strip, MenuCommand.Width);
+        Highlight(strip, widths, (int)StripWidth.Wide);
+        RunningStrip.WaitUntil(() => strip.Place.Width > normal);
+        Assert.Equal(StripWidth.Normal, settings.Width);
+
+        Press(strip, Enter);
+        RunningStrip.WaitUntil(() => settings.Width == StripWidth.Wide && Is(Native.MF_CHECKED, widths, (int)StripWidth.Wide) && !Is(Native.MF_CHECKED, widths, (int)StripWidth.Normal));
+        Click(strip, widths, (int)StripWidth.Narrow);
+        RunningStrip.WaitUntil(() => settings.Width == StripWidth.Narrow && strip.Place.Width < normal && Is(Native.MF_CHECKED, widths, (int)StripWidth.Narrow));
+
+        // Still in the same menu. This look has no graph, so its types turn gray.
+        Press(strip, Escape);
+        RunningStrip.WaitUntil(() => !Native.GetMenuItemRect(0, widths, 0, out _));
+        nint looks = OpenChoices(strip, MenuCommand.Style);
+        Click(strip, looks, (int)StripStyle.Columns);
+        int graphs = Enumerable.Range(0, Native.GetMenuItemCount(menu)).Single(i => Native.GetSubMenu(menu, i) is not 0 and var choices && Native.GetMenuItemID(choices, 0) == MenuCommand.Graph);
+        RunningStrip.WaitUntil(() => settings.Style == StripStyle.Columns && (Native.GetMenuState(menu, graphs, Native.MF_BYPOSITION) & Native.MF_GRAYED) != 0);
+
+        // Nothing is chosen any more, so the last choice comes back.
+        int chosen = strip.Place.Width;
+        Highlight(strip, looks, (int)StripStyle.Big);
+        RunningStrip.WaitUntil(() => strip.Place.Width != chosen);
+        RunningStrip.WaitUntil(() =>
+        {
+            if (strip.Find(MenuClass) != 0) Press(strip, Escape);
+            Thread.Sleep(100);
+            return strip.Find(MenuClass) == 0;
+        });
+        RunningStrip.WaitUntil(() => strip.Place.Width == chosen);
+        Assert.Equal((StripWidth.Narrow, StripStyle.Columns), (settings.Width, settings.Style));
+        Assert.Equal(StripStyle.Columns, SettingsStore.Load().Style);
+    }
+
+    private static void Click(RunningStrip strip, nint choices, int item)
+    {
+        Rect place = default;
+        RunningStrip.WaitUntil(() => Native.GetMenuItemRect(0, choices, item, out place)); // it can still be opening
+        nint at = (nint)(uint)((place.Top + place.Bottom) / 2 << 16 | (place.Left + place.Right) / 2 & 0xFFFF);
+        nint window = strip.Find(MenuClass);
+        Native.PostMessageW(window, Native.WM_LBUTTONDOWN, LeftButton, at);
+        Native.PostMessageW(window, Native.WM_LBUTTONUP, 0, at);
+    }
+
+    /// <summary>The looks are tried on the strip, and with some of them it is larger than with the one it had.</summary>
+    [ServerTheory]
+    [InlineData(StripPlacement.Horizontal, 0, false)]
+    [InlineData(StripPlacement.Vertical, 0, false)]
+    [InlineData(StripPlacement.Vertical, 0, true)]
+    [InlineData(StripPlacement.Vertical, 300, true)] // enough room for a submenu on both sides
+    public void Neither_the_menu_nor_its_choices_cover_the_strip(StripPlacement placement, int fromEdge, bool atTop)
+    {
+        using var taskbar = new FakeTaskbar();
+        var settings = new AppSettings { Placement = placement, Style = StripStyle.Columns, Width = StripWidth.Wide, DiskOffered = true }; // no disk comes while the menu is open
+        using var strip = new RunningStrip(settings, screens: new() { All = [.. Screens.All()] }, activeWindow: () => 0);
+        RunningStrip.WaitUntil(() => strip.IsVisible);
+        var hand = new Point(strip.Place.Left + 5, strip.Place.Top + 5);
+        var target = new Point(hand.X - fromEdge, atTop ? 5 : hand.Y);
+        strip.Press(hand);
+        strip.MoveTo(new((hand.X + target.X) / 2, (hand.Y + target.Y) / 2));
+        strip.MoveTo(target);
+        strip.Release(target);
+        int before = strip.Place.Height;
+
+        OpenMenu(strip);
+        nint menu = MainMenu(strip), looks = OpenChoices(strip, MenuCommand.Style);
+        Highlight(strip, looks, (int)StripStyle.Overlay); // the highest one
+        RunningStrip.WaitUntil(() => strip.Place.Height > before);
+        var place = strip.Place;
+        foreach (nint shown in (nint[])[menu, looks])
+            for (int item = 0; item < Native.GetMenuItemCount(shown); item++)
+            {
+                Rect row = default;
+                RunningStrip.WaitUntil(() => Native.GetMenuItemRect(0, shown, item, out row)); // it can still be opening
+                Assert.True(row.Right <= place.Left || row.Left >= place.Right || row.Bottom <= place.Top || row.Top >= place.Bottom, $"Row {item} {row} covers the strip {place}.");
+            }
+        Press(strip, Escape);
+        Press(strip, Escape);
+        RunningStrip.WaitUntil(() => strip.Find(MenuClass) == 0);
+    }
+
     [ServerFact]
     public void The_menu_takes_the_strip_off_the_taskbar()
     {
-        const int down = 0x28;
         using var taskbar = new FakeTaskbar();
         var settings = new AppSettings();
         using var strip = new RunningStrip(settings);
         OpenMenu(strip);
-        nint menu = RunningStrip.Send(strip.Find(MenuClass), GetMenu);
-        int rows = GetMenuItemCount(menu);
-        int row = Enumerable.Range(0, rows).Single(i => GetSubMenu(menu, i) is not 0 and var choices && GetMenuItemID(choices, 0) == MenuCommand.Placement);
-        nint placements = GetSubMenu(menu, row);
-        Choose(strip, fromBottom: rows - 1 - row); // opens the choices
-        bool IsHighlighted() => (GetMenuState(placements, (int)StripPlacement.Vertical, Native.MF_BYPOSITION) & Highlighted) != 0;
-        RunningStrip.WaitUntil(() =>
-        {
-            if (!IsHighlighted()) Press(strip, down);
-            Thread.Sleep(100);
-            return IsHighlighted();
-        });
+        Highlight(strip, OpenChoices(strip, MenuCommand.Placement), (int)StripPlacement.Vertical);
         Press(strip, Enter);
         RunningStrip.WaitUntil(() => settings.Placement == StripPlacement.Vertical);
         RunningStrip.WaitUntil(() => strip.IsVisible && strip.Place.Bottom == FakeScreens.Main.Work.Bottom - ScreenEdge.Margin && strip.Place.Height > strip.Place.Width);
@@ -271,14 +369,7 @@ public partial class OnScreenTests
         return new(text, 0, (int)Native.GetDlgItemTextW(dialog, EditId, text, 64));
     }
 
-    [LibraryImport("user32")]
-    private static partial int GetMenuItemCount(nint menu);
-    [LibraryImport("user32")]
-    private static partial nint GetSubMenu(nint menu, int position);
-    [LibraryImport("user32")]
-    private static partial int GetMenuItemID(nint menu, int position);
-    [LibraryImport("user32")]
-    private static partial uint GetMenuState(nint menu, int item, uint flags);
+
     [LibraryImport("user32")]
     private static partial nint GetClipboardData(uint format);
     [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)]

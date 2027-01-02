@@ -38,6 +38,24 @@ internal struct Msg
 }
 
 [StructLayout(LayoutKind.Sequential)]
+internal struct MenuItemInfo
+{
+    public int Size;
+    public uint Mask, Type, State, Id;
+    public nint Submenu, Checked, Unchecked, Data, Text;
+    public uint Length;
+    public nint Bitmap;
+}
+
+/// <summary>A place that a menu must not cover.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct MenuLimits
+{
+    public int Size;
+    public Rect Exclude;
+}
+
+[StructLayout(LayoutKind.Sequential)]
 internal struct MonitorInfo
 {
     public int Size;
@@ -173,7 +191,7 @@ internal struct ProcessInfo
 internal static unsafe partial class Native
 {
     public const uint WM_DESTROY = 0x2, WM_CLOSE = 0x10, WM_SETTINGCHANGE = 0x1A, WM_MOUSEACTIVATE = 0x21,
-        WM_DISPLAYCHANGE = 0x7E, WM_INITDIALOG = 0x110, WM_COMMAND = 0x111, WM_TIMER = 0x113, WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201, WM_LBUTTONUP = 0x202, WM_RBUTTONUP = 0x205, WM_CAPTURECHANGED = 0x215, WM_POWERBROADCAST = 0x218, WM_APP = 0x8000;
+        WM_DISPLAYCHANGE = 0x7E, WM_INITDIALOG = 0x110, WM_KEYDOWN = 0x100, WM_COMMAND = 0x111, WM_TIMER = 0x113, WM_MENUSELECT = 0x11F, WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201, WM_LBUTTONUP = 0x202, WM_LBUTTONDBLCLK = 0x203, WM_RBUTTONDOWN = 0x204, WM_RBUTTONUP = 0x205, WM_RBUTTONDBLCLK = 0x206, WM_CAPTURECHANGED = 0x215, WM_POWERBROADCAST = 0x218, WM_APP = 0x8000;
     public const int PBT_APMRESUMEAUTOMATIC = 0x12, MA_NOACTIVATE = 3;
     public const uint WS_POPUP = 0x80000000, WS_EX_TOPMOST = 0x8, WS_EX_TOOLWINDOW = 0x80, WS_EX_LAYERED = 0x80000, WS_EX_NOACTIVATE = 0x8000000;
     public const uint WS_CAPTION = 0xC00000;
@@ -181,12 +199,12 @@ internal static unsafe partial class Native
     public const uint GW_HWNDPREV = 3, DWMWA_CLOAKED = 14, SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOACTIVATE = 0x10;
     public const nint HWND_TOPMOST = -1;
     public const uint ULW_ALPHA = 2;
-    public const uint MF_STRING = 0, MF_GRAYED = 0x1, MF_CHECKED = 0x8, MF_POPUP = 0x10, MF_SEPARATOR = 0x800, MFT_RADIOCHECK = 0x200, MF_BYPOSITION = 0x400;
+    public const uint MF_STRING = 0, MF_GRAYED = 0x1, MF_CHECKED = 0x8, MF_POPUP = 0x10, MF_SEPARATOR = 0x800, MFT_RADIOCHECK = 0x200, MF_BYPOSITION = 0x400, MF_HILITE = 0x80, MIIM_STATE = 0x1;
     public const int COLOR_MENUTEXT = 7, COLOR_GRAYTEXT = 17, IDC_ARROW = 32512, IDC_HAND = 32649;
-    public const int WH_MSGFILTER = -1, MSGF_MENU = 2;
+    public const int WH_MSGFILTER = -1, MSGF_MENU = 2, VK_RETURN = 0x0D;
     public const uint MB_YESNO = 4, MB_ICONQUESTION = 0x20, MB_ICONWARNING = 0x30, MB_ICONINFORMATION = 0x40, MB_SETFOREGROUND = 0x10000, INFINITE = uint.MaxValue, ASFW_ANY = uint.MaxValue;
     public const int IDYES = 6;
-    public const uint TPM_BOTTOMALIGN = 0x20, TPM_NONOTIFY = 0x80, TPM_RETURNCMD = 0x100, TPM_RIGHTBUTTON = 0x2;
+    public const uint TPM_BOTTOMALIGN = 0x20, TPM_VERTICAL = 0x40, TPM_RETURNCMD = 0x100, TPM_RIGHTBUTTON = 0x2;
 
     [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)]
     public static partial nint FindWindowW(string? className, string? title);
@@ -301,6 +319,21 @@ internal static unsafe partial class Native
     public static partial bool DestroyMenu(nint menu);
     [LibraryImport("user32")]
     public static partial int MenuItemFromPoint(nint hwnd, nint menu, Point screen);
+    [LibraryImport("user32")]
+    public static partial int GetMenuItemCount(nint menu);
+    [LibraryImport("user32")]
+    public static partial nint GetSubMenu(nint menu, int position);
+    /// <summary>The command of an item, -1 when it opens a submenu.</summary>
+    [LibraryImport("user32")]
+    public static partial int GetMenuItemID(nint menu, int position);
+    [LibraryImport("user32")]
+    public static partial uint GetMenuState(nint menu, int item, uint flags);
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetMenuItemInfoW(nint menu, int item, [MarshalAs(UnmanagedType.Bool)] bool byPosition, ref MenuItemInfo info);
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SetMenuItemInfoW(nint menu, int item, [MarshalAs(UnmanagedType.Bool)] bool byPosition, in MenuItemInfo info);
     [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool ModifyMenuW(nint menu, int item, uint flags, nint id, string? text);
