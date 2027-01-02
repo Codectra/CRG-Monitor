@@ -153,7 +153,7 @@ public partial class StripMenuTests
     }
 
     [Theory]
-    [InlineData(StripPlacement.Taskbar, "Move left", "Move right")]
+    [InlineData(StripPlacement.TaskbarEnd, "Move left", "Move right")]
     [InlineData(StripPlacement.Horizontal, "Move left", "Move right")]
     [InlineData(StripPlacement.Vertical, "Move up", "Move down")]
     public void Items_move_in_the_direction_in_which_they_are_shown(StripPlacement placement, string back, string forward)

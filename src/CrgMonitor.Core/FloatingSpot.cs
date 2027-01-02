@@ -3,11 +3,20 @@ namespace CrgMonitor.Core;
 /// <summary>Where the strip is. In the same order as in the menu.</summary>
 public enum StripPlacement
 {
-    Taskbar,
+    /// <summary>At the left end of the taskbar, or at the top one when the taskbar is at a side of the screen.</summary>
+    TaskbarStart,
+    TaskbarCenter,
+    /// <summary>Next to the clock.</summary>
+    TaskbarEnd,
     /// <summary>Anywhere on a screen, with the items next to each other.</summary>
     Horizontal,
     /// <summary>Anywhere on a screen, with the items below each other.</summary>
     Vertical,
+}
+
+public static class StripPlacements
+{
+    public static bool IsOnTaskbar(this StripPlacement placement) => placement is StripPlacement.TaskbarStart or StripPlacement.TaskbarCenter or StripPlacement.TaskbarEnd;
 }
 
 /// <summary>

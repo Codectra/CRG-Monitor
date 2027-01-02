@@ -54,7 +54,7 @@ internal sealed unsafe class StripRenderer : IDisposable
     {
         // Once seen, the RAM temperature keeps its place, so a short outage does not move the strip.
         _ramTemperature |= snapshot.Temperature(SensorId.Ram) is not null;
-        bool floating = settings.Placement != StripPlacement.Taskbar;
+        bool floating = !settings.Placement.IsOnTaskbar();
         double scale = dpi / 96.0;
         StripPlan Plan()
         {

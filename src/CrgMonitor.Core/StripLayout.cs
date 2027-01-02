@@ -135,7 +135,7 @@ public sealed class StripLayout
             else x += width;
         }
         if (Stacked) return new(items.ToArray(), x + _minimum + padding, y + padding);
-        int total = _placement == StripPlacement.Taskbar ? _height : heights.DefaultIfEmpty().Max() + 2 * padding;
+        int total = _placement.IsOnTaskbar() ? _height : heights.DefaultIfEmpty().Max() + 2 * padding;
         return new(items.Select((item, index) => Move(item, 0, Math.Max(0, (total - heights[index]) / 2))).ToArray(), x + padding, total);
     }
 

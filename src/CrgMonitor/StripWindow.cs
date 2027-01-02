@@ -191,7 +191,7 @@ internal sealed unsafe class StripWindow
     private void UpdatePlacement()
     {
         nint taskbar = Native.FindWindowW(_taskbarClass, null);
-        if (_settings.Placement != StripPlacement.Taskbar)
+        if (!_settings.Placement.IsOnTaskbar())
         {
             var screens = _screens();
             if (screens.Count == 0) return;
@@ -207,7 +207,7 @@ internal sealed unsafe class StripWindow
             return;
         }
         if (!PrepareStrip(taskbar)) return;
-        PutStrip(new(StripPlacement.Taskbar, bar, Native.GetDpiForWindow(taskbar), Right: area.Left),
+        PutStrip(new(_settings.Placement, bar, Native.GetDpiForWindow(taskbar), Right: area.Left),
             visible: bar.Width > bar.Height && Native.IsWindowVisible(taskbar) && !IsFullscreenAppActive(taskbar));
         if (_visible) KeepInFrontOf(taskbar);
     }
@@ -235,7 +235,7 @@ internal sealed unsafe class StripWindow
 
     private void StartDrag(Point grip)
     {
-        if (_settings.Placement == StripPlacement.Taskbar) return;
+        if (_settings.Placement.IsOnTaskbar()) return;
         (_grip, _dragged) = (grip, false);
         Native.SetCapture(_strip);
     }
@@ -326,7 +326,7 @@ internal sealed unsafe class StripWindow
         if (_strip == 0 || !_visible) return;
         var (placement, space, dpi, right, spot) = _place;
         var size = _renderer.Draw(_settings, _snapshot, HistoryOf, space.Height, space.Width, dpi, _lightTheme, news: _updater.Available is not null);
-        var position = placement == StripPlacement.Taskbar
+        var position = placement.IsOnTaskbar()
             ? new Point(right - size.Width, space.Top)
             : new Point(spot.Horizontal.Place(size.Width, space.Left, space.Right, dpi / 96.0), spot.Vertical.Place(size.Height, space.Top, space.Bottom, dpi / 96.0));
         Native.UpdateLayeredWindow(_strip, 0, position, size, _renderer.Dc, default, 0, new BlendFunction(0, 0, 255, 1), Native.ULW_ALPHA);

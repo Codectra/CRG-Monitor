@@ -16,7 +16,7 @@ internal static class StripMenu
         if (PortableTemperatures.IsOffered(settings.AdminTemperatures)) AddItem(menu, MenuCommand.AdminTemperatures, texts.AdminTemperatures, settings.AdminTemperatures);
         AddSensors(menu, settings, sensors, texts);
         AddSeparator(menu);
-        AddChoices<StripPlacement>(menu, texts.Placement, MenuCommand.Placement, texts.Name, settings.Placement);
+        AddChoices<StripPlacement>(menu, texts.Placement, MenuCommand.Placement, placement => texts.Name(placement, side: false), settings.Placement);
         AddChoices<StripStyle>(menu, texts.Look, MenuCommand.Style, texts.Name, settings.Style);
         // Two looks have no graph, or only a thin bar.
         AddChoices<GraphStyle>(menu, texts.GraphType, MenuCommand.Graph, texts.Name, settings.Graph, enabled: settings.Style is not (StripStyle.Big or StripStyle.Columns));

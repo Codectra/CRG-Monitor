@@ -240,7 +240,7 @@ public class StripWindowTests
         RunningStrip.WaitUntil(() => strip.IsVisible && strip.Place.Bottom == MainWork.Bottom - 8 && strip.Place.Height > strip.Place.Width);
         settings.Placement = StripPlacement.Horizontal;
         RunningStrip.WaitUntil(() => strip.IsVisible && strip.Place.Bottom == MainWork.Bottom - 8 && strip.Place.Height < strip.Place.Width);
-        settings.Placement = StripPlacement.Taskbar;
+        settings.Placement = StripPlacement.TaskbarEnd;
         RunningStrip.WaitUntil(() => IsNextToTheTray(strip, taskbar));
         AssertNoErrors();
     }
@@ -256,7 +256,7 @@ public class StripWindowTests
         var hand = Middle(strip.Place);
         strip.Press(hand);
         strip.MoveTo(Beside(hand, -700, -300));
-        settings.Placement = StripPlacement.Taskbar; // and there is no taskbar
+        settings.Placement = StripPlacement.TaskbarEnd; // and there is no taskbar
         strip.Look();
         Assert.Equal(0, strip.Window);
         Assert.NotEqual(FloatingSpot.Default, settings.Spot);

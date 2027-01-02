@@ -21,7 +21,7 @@ public sealed class AppSettings
     public ColorTheme Theme { get; set; } = ColorTheme.Aurora;
     public GraphStyle Graph { get; set; } = GraphStyle.AreaLine;
     public StripWidth Width { get; set; } = StripWidth.Normal;
-    public StripPlacement Placement { get; set; } = StripPlacement.Taskbar;
+    public StripPlacement Placement { get; set; } = StripPlacement.TaskbarEnd;
     /// <summary>Where the strip floats. Kept also while it is on the taskbar.</summary>
     public FloatingSpot Spot { get; set; } = FloatingSpot.Default;
     public const int MaxAdded = 8;
@@ -199,7 +199,9 @@ public sealed class AppSettings
     {
         StripPlacement.Horizontal => "horizontal",
         StripPlacement.Vertical => "vertical",
-        _ => "taskbar",
+        StripPlacement.TaskbarStart => "taskbarstart",
+        StripPlacement.TaskbarCenter => "taskbarcenter",
+        _ => "taskbar", // Version 1.1.0 knew only this place on the taskbar.
     };
 
     // The name of the screen is the last part, because it may contain anything.
