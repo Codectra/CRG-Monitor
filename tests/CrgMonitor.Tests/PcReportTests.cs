@@ -39,6 +39,17 @@ public class PcReportTests
     }
 
     [Fact]
+    public void The_title_of_an_issue_names_what_is_known_about_the_computer()
+    {
+        Assert.Equal("Problem on ASRock X870 Steel Legend WiFi", PcReport.IssueTitle(Desktop()));
+        var machine = Desktop().Machine with { Maker = "Micro-Star", Model = "GE72 2QF" };
+        Assert.Equal("Problem on Micro-Star GE72 2QF", PcReport.IssueTitle(Desktop() with { Machine = machine }));
+        machine = new(null, null, null, null, null, []);
+        Assert.Equal("Problem on AMD Ryzen 7 9800X3D 8-Core Processor", PcReport.IssueTitle(Desktop() with { Machine = machine }));
+        Assert.Equal("Problem on my computer", PcReport.IssueTitle(Desktop() with { Machine = machine, Cpu = null }));
+    }
+
+    [Fact]
     public void Each_missing_value_says_why()
     {
         var facts = Desktop() with

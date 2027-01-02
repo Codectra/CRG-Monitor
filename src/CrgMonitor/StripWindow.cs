@@ -579,9 +579,17 @@ internal sealed unsafe class StripWindow
     private void ShowReport()
     {
         var texts = MenuTexts.For(_settings.Language);
+        var facts = PcFactsReader.Read(_snapshot);
         _asking = true;
-        try { ReportDialog.Show(_controller, texts, PcReport.Build(PcFactsReader.Read(_snapshot))); }
+        try { ReportDialog.Show(_controller, texts, PcReport.Build(facts), PcReport.IssueTitle(facts), OpenPage); }
         finally { _asking = false; }
+    }
+
+    /// <summary>The browser opens the page, the app itself connects nowhere.</summary>
+    private static void OpenPage(string address)
+    {
+        // What follows the question mark describes the computer, so it stays out of the log.
+        if (!Native.OpenInBrowser(address)) ErrorLog.Write(new InvalidOperationException($"Windows cannot open {address.Split('?')[0]}."));
     }
 
     private void Execute(int command, SensorReading[] sensors)
@@ -601,7 +609,7 @@ internal sealed unsafe class StripWindow
                 _updater.Install(Native.GetTickCount64());
                 return;
             case MenuCommand.Support:
-                SupportPage.Open();
+                OpenPage(SupportPage.Url);
                 return;
             case MenuCommand.Report:
                 ShowReport();

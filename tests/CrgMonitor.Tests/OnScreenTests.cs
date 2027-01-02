@@ -1,9 +1,12 @@
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using CrgMonitor;
 
 /// <summary>Uses the menu and the name window like a person does.</summary>
 public partial class OnScreenTests
 {
+    private const uint GetFont = 0x31;
+    private const int ButtonEdge = 5;
     private const string MenuClass = "#32768", DialogClass = "#32770";
     private const uint KeyDown = 0x100, GetMenu = 0x1E1, Highlighted = 0x80;
     private const int Enter = 0x0D, Escape = 0x1B, Up = 0x26, Down = 0x28, LeftButton = 1, OkId = 1, CancelId = 2, EditId = 100, MessageTextId = 0xFFFF;
@@ -201,7 +204,7 @@ public partial class OnScreenTests
         using var taskbar = new FakeTaskbar();
         using var strip = new RunningStrip(new());
         OpenMenu(strip);
-        Choose(strip, fromBottom: 4); // About this PC, above the version, the check for updates, Support CRG Monitor and Exit
+        Choose(strip, fromBottom: 4); // Report a problem, above the version, the check for updates, Support CRG Monitor and Exit
         RunningStrip.WaitUntil(() => strip.Find(DialogClass) is not 0 and var dialog && Native.IsWindowVisible(dialog));
         nint window = strip.Find(DialogClass);
         Native.PostMessageW(window, Native.WM_COMMAND, ReportDialog.CopyId, 0);
@@ -239,6 +242,85 @@ public partial class OnScreenTests
         RunningStrip.WaitUntil(() => ClipboardText() is { } copied && copied.StartsWith("CRG Monitor ", StringComparison.Ordinal));
         Native.PostMessageW(report, Native.WM_COMMAND, ReportDialog.CloseId, 0);
         RunningStrip.WaitUntil(() => strip.Find(DialogClass) == 0);
+    }
+
+    /// <summary>Opens the window with a report and closes it at the end. No browser is opened, that would leave a window on the screen.</summary>
+    private static void WithReport(MenuTexts texts, Action<nint, ConcurrentQueue<string>> test)
+    {
+        var pages = new ConcurrentQueue<string>();
+        var thread = new Thread(() => ReportDialog.Show(0, texts, "The report", "The title", pages.Enqueue));
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        nint window = 0;
+        RunningStrip.WaitUntil(() => (window = FindWindowExW(0, 0, DialogClass, ReportDialog.Title(texts))) != 0 && Native.IsWindowVisible(window));
+        try { test(window, pages); }
+        finally { Native.PostMessageW(window, Native.WM_COMMAND, ReportDialog.CloseId, 0); }
+        Assert.True(thread.Join(5000));
+    }
+
+    [ServerFact]
+    public void All_texts_around_the_report_fit_in_every_language()
+    {
+        foreach (var language in Enum.GetValues<Language>())
+        {
+            var texts = MenuTexts.For(language);
+            WithReport(texts, (window, _) =>
+            {
+                void Fits(int id, string text, int edge, int lines)
+                {
+                    nint control = Native.GetDlgItem(window, id);
+                    Assert.True(Native.GetWindowRect(control, out var place));
+                    int needed = TextWidth(text, font: SendMessageW(control, GetFont, 0, 0)) + 2 * edge;
+                    // A word that does not fit at the end of a line leaves some of it empty.
+                    Assert.True(needed <= place.Width * (lines - (lines - 1) * 0.15), $"{language}: \"{text}\" needs {needed} pixels and has {lines} x {place.Width}");
+                }
+                Fits(ReportDialog.QuestionId, texts.WhatFails, edge: 0, lines: 1);
+                Fits(ReportDialog.NoteId, texts.SendNote, edge: 0, lines: 2);
+                foreach (var (id, text) in ((int, string)[])[(ReportDialog.SendId, texts.SendToGitHub), (ReportDialog.CopyId, texts.Copy), (ReportDialog.CloseId, texts.Close)])
+                    Fits(id, text, ButtonEdge, lines: 1);
+            });
+        }
+    }
+
+    [ServerFact]
+    public void A_message_can_be_written_to_the_report_and_sent_or_copied_with_it() => WithReport(MenuTexts.For(Language.English), (window, pages) =>
+    {
+        Native.PostMessageW(window, Native.WM_COMMAND, ReportDialog.SendId, 0);
+        RunningStrip.WaitUntil(() => pages.Count == 1);
+        Assert.Equal(Issue.Address("The title", Issue.Body("", "The report")), pages.Last());
+
+        Native.SetDlgItemTextW(window, ReportDialog.MessageId, "It is gone.\r\nČo teraz?");
+        Native.PostMessageW(window, Native.WM_COMMAND, ReportDialog.SendId, 0);
+        RunningStrip.WaitUntil(() => pages.Count == 2);
+        Assert.Equal(Issue.Address("The title", Issue.Body("It is gone.\nČo teraz?", "The report")), pages.Last());
+        Assert.True(Native.IsWindowVisible(window)); // somebody without an account can still copy it
+
+        Native.PostMessageW(window, Native.WM_COMMAND, ReportDialog.CopyId, 0);
+        RunningStrip.WaitUntil(() => ClipboardText() == "It is gone.\r\nČo teraz?\r\n\r\nThe report");
+    });
+
+    /// <summary>Windows opens no address that long, so the person pastes the text into an empty issue.</summary>
+    [ServerFact]
+    public void A_message_too_long_for_an_address_is_copied_and_the_window_says_so() => WithReport(MenuTexts.For(Language.English), (window, pages) =>
+    {
+        string message = string.Concat(Enumerable.Repeat("Температура. ", 60)).Trim();
+        Native.SetDlgItemTextW(window, ReportDialog.MessageId, message);
+        Native.PostMessageW(window, Native.WM_COMMAND, ReportDialog.SendId, 0);
+        RunningStrip.WaitUntil(() => OwnedDialog(window) != 0);
+        Assert.Empty(pages); // first the person has to know what to do there
+        RunningStrip.WaitUntil(() => ClipboardText()?.ReplaceLineEndings("\n") == Issue.Body(message, "The report"));
+        Native.PostMessageW(OwnedDialog(window), Native.WM_COMMAND, CancelId, 0);
+        RunningStrip.WaitUntil(() => pages.Count == 1);
+        Assert.Equal(Issue.Address("The title", ""), pages.Last());
+    });
+
+    private static int TextWidth(string text, nint font)
+    {
+        nint dc = Native.CreateCompatibleDC(0), original = Native.SelectObject(dc, font);
+        Native.GetTextExtentPoint32W(dc, text, text.Length, out var size);
+        Native.SelectObject(dc, original);
+        Native.DeleteDC(dc);
+        return size.Width;
     }
 
     /// <summary>A visible window like a message box that belongs to another window.</summary>
@@ -397,4 +479,6 @@ public partial class OnScreenTests
     private static partial nint GetClipboardData(uint format);
     [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)]
     private static partial nint FindWindowExW(nint parent, nint after, string className, string? title);
+    [LibraryImport("user32")]
+    private static partial nint SendMessageW(nint window, uint message, nint wParam, nint lParam);
 }

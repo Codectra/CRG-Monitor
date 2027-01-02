@@ -47,6 +47,9 @@ public static class PcReport
         return string.Join("\r\n", lines);
     }
 
+    public static string IssueTitle(PcFacts facts) =>
+        "Problem on " + (Join(facts.Machine.Maker, facts.Machine.Model) ?? Join(facts.Machine.BoardMaker, facts.Machine.BoardModel) ?? facts.Cpu ?? "my computer");
+
     /// <summary>The usual name of a chip on the motherboard, null when it is not known here.</summary>
     public static string? ChipName(int id)
     {
