@@ -26,7 +26,7 @@ $bold = @{
     ' ' = 3.42; '.' = 3.61; ',' = 3.61; '%' = 12.72; '-' = 4.8; '+' = 8.67; ':' = 4.02; '/' = 6.89; '#' = 8.67
 }
 $spacing = 1.25   # between letters
-$padding = 12     # on both sides of a text
+$padding = 10     # on both sides of a text, so narrow that the badges of the README fit into one row
 
 function Format-Count([long] $Number) {
     if ($Number -lt 1000) { return $Number.ToString($culture) }

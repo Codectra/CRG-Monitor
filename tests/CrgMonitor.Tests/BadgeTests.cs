@@ -198,10 +198,9 @@ public class BadgeTests
     {
         string readme = File.ReadAllText(Path.Combine(Repository.Folder, "README.md"));
         string[] badges = Regex.Matches(readme, @"blob/badges/([\w-]+)\.svg\?raw=true").Select(match => match.Groups[1].Value).ToArray();
-        Assert.Equal(["tests", "coverage", "release", "downloads"], badges);
+        Assert.Equal(["tests", "coverage", "release", "downloads", "stars"], badges);
         string workflows = string.Join('\n', Directory.GetFiles(Path.Combine(Repository.Folder, ".github", "workflows")).Select(File.ReadAllText));
-        // Stars is drawn from the start, the README shows it once there are some.
-        Assert.All([.. badges, "stars"], badge => Assert.Matches($@"badge\.ps1 .*\b{badge}\.svg", workflows));
+        Assert.All(badges, badge => Assert.Matches($@"badge\.ps1 .*\b{badge}\.svg", workflows));
     }
 
     /// <summary>The support badge never changes, so it is a file of the repository. It still looks like the other badges and leads to Ko-fi.</summary>
