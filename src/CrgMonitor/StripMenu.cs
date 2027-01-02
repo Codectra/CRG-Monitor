@@ -7,20 +7,22 @@ internal static class StripMenu
 {
     /// <summary>The caller has to destroy the menu, and the marks only after it.</summary>
     /// <param name="newVersion">Null when there is nothing to update to.</param>
-    public static nint Create(AppSettings settings, SensorReading[] sensors, MenuMarks marks, bool autostart, Version? newVersion = null, bool canUpdate = true)
+    /// <param name="side">The taskbar is at the left or the right edge of the screen.</param>
+    public static nint Create(AppSettings settings, SensorReading[] sensors, MenuMarks marks, bool autostart, Version? newVersion = null, bool canUpdate = true, bool side = false)
     {
+        bool onlyNumbers = HasOnlyNumbers(settings, side);
         var texts = MenuTexts.For(settings.Language);
         nint menu = Native.CreatePopupMenu();
-        for (int i = 0; i < settings.Entries.Count; i++) WriteEntry(menu, i, settings, marks);
+        for (int i = 0; i < settings.Entries.Count; i++) WriteEntry(menu, i, settings, marks, side);
         AddItem(menu, MenuCommand.Temperatures, texts.Temperatures, settings.ShowTemperatures);
         if (PortableTemperatures.IsOffered(settings.AdminTemperatures)) AddItem(menu, MenuCommand.AdminTemperatures, texts.AdminTemperatures, settings.AdminTemperatures);
         AddSensors(menu, settings, sensors, texts);
         AddSeparator(menu);
-        AddChoices<StripPlacement>(menu, texts.Placement, MenuCommand.Placement, placement => texts.Name(placement, side: false), settings.Placement);
-        AddChoices<StripStyle>(menu, texts.Look, MenuCommand.Style, texts.Name, settings.Style);
+        AddChoices<StripPlacement>(menu, texts.Placement, MenuCommand.Placement, placement => texts.Name(placement, side), settings.Placement);
+        AddChoices<StripStyle>(menu, texts.Look, MenuCommand.Style, texts.Name, settings.Style, enabled: !onlyNumbers);
         // Two looks have no graph, or only a thin bar.
-        AddChoices<GraphStyle>(menu, texts.GraphType, MenuCommand.Graph, texts.Name, settings.Graph, enabled: settings.Style is not (StripStyle.Big or StripStyle.Columns));
-        AddChoices<StripWidth>(menu, texts.Width, MenuCommand.Width, texts.Name, settings.Width);
+        AddChoices<GraphStyle>(menu, texts.GraphType, MenuCommand.Graph, texts.Name, settings.Graph, enabled: !onlyNumbers && settings.Style is not (StripStyle.Big or StripStyle.Columns));
+        AddChoices<StripWidth>(menu, texts.Width, MenuCommand.Width, texts.Name, settings.Width, enabled: !onlyNumbers);
         AddChoices<ColorTheme>(menu, texts.Colors, MenuCommand.Theme, texts.Name, settings.Theme);
         nint refresh = Native.CreatePopupMenu();
         foreach (int seconds in AppSettings.RefreshChoices)
@@ -45,13 +47,15 @@ internal static class StripMenu
     }
 
     /// <summary>Writes the row of one item with its submenu. The rows have the same order as the items on the strip.</summary>
+    /// <param name="side">The taskbar is at the left or the right edge of the screen.</param>
     /// <param name="replace">The row exists already. Windows then destroys its old submenu.</param>
-    public static void WriteEntry(nint menu, int index, AppSettings settings, MenuMarks marks, bool replace = false)
+    public static void WriteEntry(nint menu, int index, AppSettings settings, MenuMarks marks, bool side, bool replace = false)
     {
         var texts = MenuTexts.For(settings.Language);
         var entry = settings.Entries[index];
         int Command(int action) => MenuCommand.Entry(index, action);
-        bool hasGraph = settings.Style != StripStyle.Columns, stacked = settings.Placement == StripPlacement.Vertical;
+        bool onlyNumbers = HasOnlyNumbers(settings, side), hasGraph = !onlyNumbers && settings.Style != StripStyle.Columns;
+        bool stacked = onlyNumbers || settings.Placement == StripPlacement.Vertical;
         nint submenu = Native.CreatePopupMenu();
         AddItem(submenu, Command(MenuCommand.Show), texts.Show, entry.Visible);
         AddSeparator(submenu);
@@ -76,6 +80,9 @@ internal static class StripMenu
         else Native.AppendMenuW(menu, flags, submenu, Escape(entry.Title));
         Native.SetMenuItemBitmaps(menu, index, Native.MF_BYPOSITION, marks.Grip, marks.CheckedGrip);
     }
+
+    /// <summary>A taskbar at a side of the screen has no room for anything else, whatever look is chosen.</summary>
+    private static bool HasOnlyNumbers(AppSettings settings, bool side) => side && settings.Placement.IsOnTaskbar();
 
     /// <summary>Offers every sensor with its current value. The ones that are already on the strip are only marked.</summary>
     private static void AddSensors(nint menu, AppSettings settings, SensorReading[] sensors, MenuTexts texts)

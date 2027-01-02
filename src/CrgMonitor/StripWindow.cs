@@ -6,7 +6,7 @@ using Microsoft.Win32;
 namespace CrgMonitor;
 
 /// <summary>
-/// The strip next to the taskbar arrow or floating on a screen. A hidden controller window receives timers and system messages.
+/// The strip between the buttons of the taskbar or floating on a screen. A hidden controller window receives timers and system messages.
 /// On the taskbar the visible strip belongs to it, so it stays above it, and is recreated whenever Explorer restarts.
 /// A floating strip belongs to nobody and the user can drag it.
 /// </summary>
@@ -14,8 +14,12 @@ internal sealed unsafe class StripWindow
 {
     public const string ControllerClass = "CrgMonitorController";
     private const string StripClass = "CrgMonitorStrip";
-    private const uint SampleReady = Native.WM_APP + 1;
+    private const uint SampleReady = Native.WM_APP + 1, ButtonsMoved = Native.WM_APP + 2;
     private const int PlacementIntervalMs = 500, HistoryLength = 240;
+    /// <summary>How long a new strip waits to learn where the buttons are, so that it does not jump right after it appears.</summary>
+    private const int FirstButtonsMs = 500;
+    // In wParam of SHELLHOOK.
+    private const int WindowCreated = 1, WindowDestroyed = 2;
     /// <summary>How far the mouse has to move before the strip does, at 100 % scaling. A hand shakes a bit during a click.</summary>
     private const int DragStart = 4;
     private const int LeftButton = 1; // in wParam of mouse messages
@@ -29,9 +33,10 @@ internal sealed unsafe class StripWindow
     private readonly StripRenderer _renderer = new();
     private readonly Dictionary<string, History> _histories = [];
     private readonly PortableTemperatures _temperatures = new();
-    private readonly uint _taskbarCreated = Native.RegisterWindowMessageW("TaskbarCreated");
+    private readonly uint _taskbarCreated = Native.RegisterWindowMessageW("TaskbarCreated"), _shellHook = Native.RegisterWindowMessageW("SHELLHOOK");
     private readonly nint _controller;
     private readonly Sampler _sampler;
+    private readonly TaskbarReader _taskbarReader;
     private readonly Updater _updater;
 
     private static readonly Snapshot Nothing = new(null, null, null, []);
@@ -46,11 +51,14 @@ internal sealed unsafe class StripWindow
     /// <summary>Where the mouse holds the strip, from its corner. Null when it does not.</summary>
     private Point? _grip;
     private bool _visible, _lightTheme, _asking, _dragged;
+    /// <summary>When a strip on the taskbar appears also without knowing its buttons.</summary>
+    private long _showAt = Environment.TickCount64 + FirstButtonsMs;
 
     /// <param name="Space">The whole taskbar, or the free part of the screen of a floating strip.</param>
-    /// <param name="Right">Where the strip ends on the taskbar.</param>
+    /// <param name="Tray">The window with the icons next to the clock.</param>
+    /// <param name="Buttons">Of the taskbar.</param>
     /// <param name="Spot">Where a floating strip is.</param>
-    private readonly record struct Place(StripPlacement Placement, Rect Space, uint Dpi, int Right = 0, FloatingSpot Spot = default);
+    private readonly record struct Place(StripPlacement Placement, Rect Space, uint Dpi, Rect Tray = default, TaskbarButtons? Buttons = null, FloatingSpot Spot = default);
 
     private StripWindow(AppSettings settings, string taskbarClass, Updater updater, Func<IReadOnlyList<Screen>> screens, Func<nint> activeWindow)
     {
@@ -63,6 +71,8 @@ internal sealed unsafe class StripWindow
         _controller = Native.CreateWindowExW(0, ControllerClass, "CRG Monitor", Native.WS_POPUP, 0, 0, 0, 0, 0, 0, instance, 0);
         if (_controller == 0) throw new InvalidOperationException($"Cannot create the controller window, error {Marshal.GetLastSystemError()}.");
         Native.RegisterSuspendResumeNotification(_controller, 0);
+        Native.RegisterShellHookWindow(_controller);
+        _taskbarReader = new(taskbarClass, () => Native.PostMessageW(_controller, ButtonsMoved, 0, 0));
         Native.SetTimer(_controller, 1, PlacementIntervalMs, 0);
         Native.PostMessageW(_controller, Native.WM_TIMER, 1, 0); // The first one right away.
         _sampler = new(settings.RefreshSeconds * 1000, snapshot =>
@@ -81,6 +91,7 @@ internal sealed unsafe class StripWindow
         var window = new StripWindow(settings, taskbarClass, updater, screens ?? Screens.All, activeWindow ?? Native.GetForegroundWindow);
         while (Native.GetMessageW(out var message, 0, 0, 0) > 0) Native.DispatchMessageW(message);
         window._sampler.Dispose();
+        window._taskbarReader.Dispose();
         window._renderer.Dispose();
         foreach (string name in (string[])[ControllerClass, StripClass]) Native.UnregisterClassW(name, Native.GetModuleHandleW(0));
     }
@@ -122,8 +133,15 @@ internal sealed unsafe class StripWindow
     {
         if (message == _taskbarCreated)
         {
+            _taskbarReader.Forget();
+            _showAt = Environment.TickCount64 + FirstButtonsMs;
             if (_owner != 0) DestroyStrip(); // A floating one has nothing to do with the taskbar.
             UpdatePlacement();
+            return true;
+        }
+        if (message == _shellHook)
+        {
+            if (wParam is WindowCreated or WindowDestroyed) _taskbarReader.LookAgain();
             return true;
         }
         switch (message)
@@ -134,6 +152,9 @@ internal sealed unsafe class StripWindow
                 LookForUpdates();
                 ReadAsAdministrator();
                 return true;
+            case ButtonsMoved:
+                UpdatePlacement();
+                return true;
             case SampleReady:
                 if (Interlocked.Exchange(ref _pending, null) is { } snapshot) Show(snapshot);
                 return true;
@@ -142,9 +163,11 @@ internal sealed unsafe class StripWindow
                 return false;
             case Native.WM_SETTINGCHANGE or Native.WM_DISPLAYCHANGE:
                 _lightTheme = ReadLightTheme();
+                _taskbarReader.LookAgain();
                 Redraw();
                 return false;
             case Native.WM_DESTROY:
+                Native.DeregisterShellHookWindow(_controller);
                 DestroyStrip();
                 Native.PostQuitMessage(0);
                 return true;
@@ -193,6 +216,7 @@ internal sealed unsafe class StripWindow
         nint taskbar = Native.FindWindowW(_taskbarClass, null);
         if (!_settings.Placement.IsOnTaskbar())
         {
+            _taskbarReader.IsWanted = false;
             var screens = _screens();
             if (screens.Count == 0) return;
             var screen = Screens.Find(screens, _settings.Spot.Screen);
@@ -203,13 +227,34 @@ internal sealed unsafe class StripWindow
         nint tray = taskbar == 0 ? 0 : Native.FindWindowExW(taskbar, 0, "TrayNotifyWnd", null);
         if (tray == 0 || !Native.GetWindowRect(taskbar, out var bar) || !Native.GetWindowRect(tray, out var area))
         {
+            _taskbarReader.IsWanted = false;
             DestroyStrip();
             return;
         }
+        bool visible = bar.Width > 0 && bar.Height > 0 && Native.IsWindowVisible(taskbar) && !IsFullscreenAppActive(taskbar);
+        _taskbarReader.IsWanted = visible;
+        if (_strip == 0 && _taskbarReader.Latest is null && Environment.TickCount64 < _showAt) return;
+        if (_place.Space != bar || _place.Tray != area) _taskbarReader.LookAgain();
         if (!PrepareStrip(taskbar)) return;
-        PutStrip(new(_settings.Placement, bar, Native.GetDpiForWindow(taskbar), Right: area.Left),
-            visible: bar.Width > bar.Height && Native.IsWindowVisible(taskbar) && !IsFullscreenAppActive(taskbar));
+        PutStrip(new(_settings.Placement, bar, Native.GetDpiForWindow(taskbar), area, _taskbarReader.Latest), visible);
         if (_visible) KeepInFrontOf(taskbar);
+    }
+
+    /// <summary>The free part of the taskbar for the strip.</summary>
+    /// <param name="tray">The window with the icons next to the clock. In Windows 11 it can have an old size, then the buttons know better.</param>
+    /// <param name="least">The smallest possible length of the strip.</param>
+    internal static Stretch FreePart(StripPlacement placement, Rect taskbar, Rect tray, TaskbarButtons? buttons, int least)
+    {
+        bool side = StripRenderer.IsAtSide(taskbar.Height, taskbar.Width);
+        int length = side ? taskbar.Height : taskbar.Width;
+        // A taskbar that hides itself only moves. With another size or at another edge the buttons are elsewhere.
+        var known = buttons is not null && (buttons.Taskbar.Width, buttons.Taskbar.Height) == (taskbar.Width, taskbar.Height) ? buttons.All : [];
+        int clock = known.Where(button => button.ByTheClock).Select(button => PartOf(button).Start).DefaultIfEmpty(Part(tray, taskbar).Start).Min();
+        if (clock <= 0 || clock > length) clock = length;
+        return TaskbarSpace.Find(placement, length, known.Select(PartOf), clock, least);
+
+        Stretch PartOf(TaskbarButton button) => Part(button.Place, buttons!.Taskbar);
+        Stretch Part(in Rect place, in Rect of) => side ? new(place.Top - of.Top, place.Bottom - of.Top) : new(place.Left - of.Left, place.Right - of.Left);
     }
 
     /// <summary>Creates the strip if there is none, or only one that belongs to something else.</summary>
@@ -324,11 +369,23 @@ internal sealed unsafe class StripWindow
     private void Redraw()
     {
         if (_strip == 0 || !_visible) return;
-        var (placement, space, dpi, right, spot) = _place;
-        var size = _renderer.Draw(_settings, _snapshot, HistoryOf, space.Height, space.Width, dpi, _lightTheme, news: _updater.Available is not null);
-        var position = placement.IsOnTaskbar()
-            ? new Point(right - size.Width, space.Top)
-            : new Point(spot.Horizontal.Place(size.Width, space.Left, space.Right, dpi / 96.0), spot.Vertical.Place(size.Height, space.Top, space.Bottom, dpi / 96.0));
+        var (placement, space, dpi, tray, buttons, spot) = _place;
+        Size Draw(int free) => _renderer.Draw(_settings, _snapshot, HistoryOf, space.Height, space.Width, dpi, _lightTheme, news: _updater.Available is not null, free);
+        Size size;
+        Point position;
+        if (placement.IsOnTaskbar())
+        {
+            var free = FreePart(placement, space, tray, buttons, _renderer.Least(_settings, space.Height, space.Width, dpi));
+            size = Draw(free.Length);
+            position = StripRenderer.IsAtSide(space.Height, space.Width)
+                ? new(space.Left, space.Top + free.Place(placement, size.Height, space.Height))
+                : new(space.Left + free.Place(placement, size.Width, space.Width), space.Top);
+        }
+        else
+        {
+            size = Draw(int.MaxValue);
+            position = new(spot.Horizontal.Place(size.Width, space.Left, space.Right, dpi / 96.0), spot.Vertical.Place(size.Height, space.Top, space.Bottom, dpi / 96.0));
+        }
         Native.UpdateLayeredWindow(_strip, 0, position, size, _renderer.Dc, default, 0, new BlendFunction(0, 0, 255, 1), Native.ULW_ALPHA);
         Native.ShowWindow(_strip, Native.SW_SHOWNOACTIVATE);
     }
@@ -404,7 +461,9 @@ internal sealed unsafe class StripWindow
         }
         var sensors = _snapshot.Sensors;
         using var marks = new MenuMarks(_place.Dpi / 96.0);
-        nint menu = StripMenu.Create(_settings, sensors, marks, Autostart.Enabled, _updater.Available, canUpdate: !_updater.IsBusy);
+        // Also a floating strip offers the places that the taskbar has now.
+        bool side = Native.GetWindowRect(Native.FindWindowW(_taskbarClass, null), out var bar) && StripRenderer.IsAtSide(bar.Height, bar.Width);
+        nint menu = StripMenu.Create(_settings, sensors, marks, Autostart.Enabled, _updater.Available, canUpdate: !_updater.IsBusy, side);
         int command;
         bool dragged = false;
         try
@@ -415,7 +474,7 @@ internal sealed unsafe class StripWindow
             {
                 dragged = true;
                 _settings.MoveTo(from, to);
-                for (int i = Math.Min(from, to); i <= Math.Max(from, to); i++) StripMenu.WriteEntry(menu, i, _settings, marks, replace: true);
+                for (int i = Math.Min(from, to); i <= Math.Max(from, to); i++) StripMenu.WriteEntry(menu, i, _settings, marks, side, replace: true);
                 Redraw();
             });
             command = Native.TrackPopupMenuEx(menu,

@@ -48,32 +48,26 @@ internal sealed unsafe class StripRenderer : IDisposable
 
     public nint Dc => _dc;
 
+    /// <summary>A taskbar at the left or the right edge of the screen is higher than wide.</summary>
+    public static bool IsAtSide(int height, int width) => height > width;
+
+    /// <summary>The smallest length of a strip on the taskbar, which is its height on a taskbar at a side of the screen.</summary>
+    /// <param name="height">Of the taskbar.</param>
+    public int Least(AppSettings settings, int height, int width, uint dpi)
+    {
+        var plan = Fit(settings, height, width, dpi, available: 0);
+        return IsAtSide(height, width) ? plan.Height : plan.Width;
+    }
+
     /// <param name="height">Of the taskbar. For a floating strip of the free part of its screen, and so is the width.</param>
     /// <param name="news">Puts a small dot into the corner, because the menu has something new.</param>
-    public Size Draw(AppSettings settings, Snapshot snapshot, Func<StripEntry, History> history, int height, int width, uint dpi, bool lightTheme, bool news = false)
+    /// <param name="free">The length of the free part of the taskbar.</param>
+    public Size Draw(AppSettings settings, Snapshot snapshot, Func<StripEntry, History> history, int height, int width, uint dpi, bool lightTheme, bool news = false, int free = int.MaxValue)
     {
         // Once seen, the RAM temperature keeps its place, so a short outage does not move the strip.
         _ramTemperature |= snapshot.Temperature(SensorId.Ram) is not null;
         bool floating = !settings.Placement.IsOnTaskbar();
-        double scale = dpi / 96.0;
-        StripPlan Plan()
-        {
-            if (scale != _scale)
-            {
-                _scale = scale;
-                ReleaseFonts();
-            }
-            return StripLayout.Build(settings, _ramTemperature, scale, height, floating ? width : (int)(width * MaxTaskbarShare), Measure);
-        }
-        // On a taskbar lower than the standard one everything shrinks to fit.
-        if (!floating) scale = Math.Min(scale, height / (StripLayout.ContentHeight + 2 * MinimumMargin));
-        var plan = Plan();
-        // So does a floating strip with many items on a small screen. Rounding can make it a bit larger again.
-        while (floating && (plan.Height > height || plan.Width > width) && scale > SmallestScale)
-        {
-            scale *= Math.Min(0.99, Math.Min((double)height / plan.Height, (double)width / plan.Width));
-            plan = Plan();
-        }
+        var plan = Fit(settings, height, width, dpi, floating ? width : Math.Min(free, (int)(width * MaxTaskbarShare)));
         EnsureBitmap(plan.Width, plan.Height);
         uint textColor = StripColors.Text(lightTheme);
 
@@ -102,6 +96,34 @@ internal sealed unsafe class StripRenderer : IDisposable
         if (news) DrawNews(StripColors.News(lightTheme), floating ? _scale : 0);
         _canvas.AsSpan().CopyTo(new Span<uint>(_pixels, _canvas.Length));
         return new(_width, _height);
+    }
+
+    /// <summary>Lays the strip out as large as the scaling of the screen says, or smaller when it would not fit.</summary>
+    private StripPlan Fit(AppSettings settings, int height, int width, uint dpi, int available)
+    {
+        bool floating = !settings.Placement.IsOnTaskbar(), side = !floating && IsAtSide(height, width);
+        double scale = dpi / 96.0;
+        // On a taskbar lower than the standard one everything shrinks to fit, and so it does on a very narrow one.
+        if (side) scale = Math.Min(scale, (double)width / StripLayout.SideWidth);
+        else if (!floating) scale = Math.Min(scale, height / (StripLayout.ContentHeight + 2 * MinimumMargin));
+        var plan = Plan();
+        // So does a floating strip with many items on a small screen. Rounding can make it a bit larger again.
+        while ((floating && plan.Height > height || (floating || side) && plan.Width > width) && scale > SmallestScale)
+        {
+            scale *= Math.Min(0.99, Math.Min((double)height / plan.Height, (double)width / plan.Width));
+            plan = Plan();
+        }
+        return plan;
+
+        StripPlan Plan()
+        {
+            if (scale != _scale)
+            {
+                _scale = scale;
+                ReleaseFonts();
+            }
+            return StripLayout.Build(settings, _ramTemperature, scale, height, available, Measure, side ? width : 0);
+        }
     }
 
     public void Dispose()

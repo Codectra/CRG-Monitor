@@ -18,6 +18,7 @@ internal sealed unsafe partial class FakeTaskbar : IDisposable
 
     private readonly BlockingCollection<Action> _work = [];
     private readonly Thread _thread;
+    private volatile uint _threadId;
     private nint _bar, _tray, _other;
     private bool _side;
 
@@ -46,6 +47,7 @@ internal sealed unsafe partial class FakeTaskbar : IDisposable
     {
         _thread = new(Run) { IsBackground = true };
         _thread.Start();
+        SpinWait.SpinUntil(() => _threadId != 0);
         Create();
     }
 
@@ -65,6 +67,16 @@ internal sealed unsafe partial class FakeTaskbar : IDisposable
         _bar = Native.CreateWindowExW(Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOPMOST, ClassName, "", Native.WS_POPUP, Left, Top, width, tall, 0, 0, Native.GetModuleHandleW(0), 0);
         _tray = CreateChild("TrayNotifyWnd", 2500, 500);
         Native.ShowWindow(_bar, Native.SW_SHOWNOACTIVATE);
+    });
+
+    /// <summary>What the user does in the settings of Windows. Buttons stay as far from the start as they were.</summary>
+    public void Turn(bool side, params (nint Window, int Start, int Length)[] buttons) => Do(() =>
+    {
+        _side = side;
+        TrayCorner = At(2500);
+        MoveWindow(_bar, Left, Top, side ? BarHeight : Length, side ? Length : BarHeight, false);
+        Move(_tray, 2500, 500);
+        foreach (var (window, start, length) in buttons) Move(window, start, length);
     });
 
     /// <summary>A place on the taskbar by its distance from the start.</summary>
@@ -144,6 +156,7 @@ internal sealed unsafe partial class FakeTaskbar : IDisposable
         if (_other != 0) Do(() => Native.DestroyWindow(_other));
         Destroy();
         _work.CompleteAdding();
+        PostThreadMessageW(_threadId, 0, 0, 0);
         _thread.Join();
     }
 
@@ -151,20 +164,29 @@ internal sealed unsafe partial class FakeTaskbar : IDisposable
     {
         using var done = new ManualResetEventSlim();
         _work.Add(() => { action(); done.Set(); });
+        PostThreadMessageW(_threadId, 0, 0, 0);
         Assert.True(done.Wait(5000));
     }
 
+    /// <summary>Answers other programs at once, like Explorer. UI Automation asks a lot of questions.</summary>
     private void Run()
     {
+        Msg message;
+        PeekMessageW(&message, 0, 0, 0, 0); // From now on the thread can get messages.
+        _threadId = Native.GetCurrentThreadId();
         while (!_work.IsCompleted)
         {
-            if (_work.TryTake(out var action, 5)) action();
-            Msg message;
-            while (PeekMessageW(&message, 0, 0, 0, 1)) Native.DispatchMessageW(message);
+            while (_work.TryTake(out var action)) action();
+            if (_work.IsCompleted || Native.GetMessageW(out message, 0, 0, 0) <= 0) return;
+            Native.DispatchMessageW(message);
         }
     }
 
     private const uint NoSize = 0x1, NoOrder = 0x4;
+
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool PostThreadMessageW(uint thread, uint message, nint wParam, nint lParam);
 
     [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)]
     private static partial int GetClassInfoW(nint instance, string name, WndClass* definition);

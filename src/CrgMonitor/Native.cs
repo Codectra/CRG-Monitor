@@ -264,6 +264,13 @@ internal static unsafe partial class Native
     public static partial bool ReleaseCapture();
     [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)]
     public static partial uint RegisterWindowMessageW(string name);
+    /// <summary>The window then gets the message SHELLHOOK when a program opens or closes a window.</summary>
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool RegisterShellHookWindow(nint hwnd);
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool DeregisterShellHookWindow(nint hwnd);
     [LibraryImport("user32")]
     public static partial nint RegisterSuspendResumeNotification(nint recipient, uint flags);
     [LibraryImport("user32")]
