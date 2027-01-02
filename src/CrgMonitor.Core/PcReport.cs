@@ -42,7 +42,7 @@ public static class PcReport
 
         lines.Add("Sensor chip: " + Chips(facts));
 
-        string service = facts.ServicePublishes ? "running" : facts.ServiceInstalled ? "stopped" : "not installed";
+        string service = facts.ServiceInstalled ? facts.ServicePublishes ? "running" : "stopped" : facts.ServicePublishes ? "not installed, the portable version reads by itself" : "not installed";
         lines.Add($"Service: {service}, " + (facts.PawnIoVersion is { } version ? "PawnIO " + version : "PawnIO not installed"));
         return string.Join("\r\n", lines);
     }

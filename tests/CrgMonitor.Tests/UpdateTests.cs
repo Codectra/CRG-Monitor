@@ -27,20 +27,14 @@ public sealed class UpdateTests : IDisposable
         if (Directory.Exists(Downloads)) Directory.Delete(Downloads, recursive: true);
     }
 
-    private Update Create(Version? current = null, string? key = null, Uri? address = null) => new(address ?? _server.Address, key ?? TestKey.Public, current ?? Current, (path, arguments) =>
+    private Update Create(Version? current = null, string? key = null, Uri? address = null, bool portable = false) => new(address ?? _server.Address, key ?? TestKey.Public, current ?? Current, (path, arguments) =>
     {
         _started.Add((File.ReadAllBytes(path), arguments));
         Assert.ThrowsAny<IOException>(() => File.WriteAllText(path, "something else")); // nobody can exchange it any more
         return true;
-    });
+    }, portable);
 
-    private Update CreatePortable() => new(_server.Address, TestKey.Public, Current, (path, arguments) =>
-    {
-        _started.Add((File.ReadAllBytes(path), arguments));
-        Assert.ThrowsAny<IOException>(() => File.WriteAllText(path, "something else"));
-        File.Move(path, path + ".moved"); // to the place of the old program
-        return true;
-    }, portable: true);
+    private Update CreatePortable() => Create(portable: true);
 
     [Theory]
     [InlineData(true)]
@@ -106,7 +100,7 @@ public sealed class UpdateTests : IDisposable
     public void A_portable_program_that_does_not_match_is_never_started()
     {
         _server.Publish("1.1.0", Setup, [1, 2, 3]);
-        _server.Files["/releases/download/v1.1.0/CrgMonitorPortable.exe"] = Setup;
+        _server.Files["/releases/download/v1.1.0/CrgMonitorPortable.zip"] = Setup;
         Assert.Contains("checksum", Assert.ThrowsAny<IOException>(() => CreatePortable().Install(Language.English)).Message);
         Assert.Empty(_started);
     }

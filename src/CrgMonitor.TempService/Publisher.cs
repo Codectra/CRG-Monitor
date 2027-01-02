@@ -5,6 +5,9 @@ namespace CrgMonitor.TempService;
 /// <summary>Writes the temperatures into shared memory that signed-in users can only read.</summary>
 internal sealed unsafe class Publisher : IDisposable
 {
+    /// <summary>Of the system and of administrators, one of which this program always is, and of signed-in users, who can only read.</summary>
+    internal const string Rights = "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GR;;;IU)";
+
     private readonly CpuSensor _cpu;
     private readonly RamSensor _ram;
     private readonly BoardSensor _board;
@@ -16,7 +19,7 @@ internal sealed unsafe class Publisher : IDisposable
     public Publisher(string section, CpuSensor cpu, RamSensor ram, BoardSensor board)
     {
         (_cpu, _ram, _board) = (cpu, ram, board);
-        _mapping = ServiceNative.WithSecurity("D:P(A;;GA;;;SY)(A;;GR;;;IU)",
+        _mapping = ServiceNative.WithSecurity(Rights,
             security => ServiceNative.CreateFileMappingW(-1, security, ServiceNative.PageReadWrite, 0, TemperatureFrame.Size, section));
         _view = _mapping == 0 ? null : ServiceNative.MapViewOfFile(_mapping, ServiceNative.FileMapWrite, 0, 0, TemperatureFrame.Size);
         if (_view != null) return;

@@ -9,11 +9,11 @@ namespace CrgMonitor;
 /// so the strip itself never loads anything for the internet.
 /// </summary>
 /// <param name="releases">The address of the releases, with a slash at the end.</param>
-/// <param name="run">Runs the installer with arguments and waits for its end, or replaces the portable program. False when it does not work.</param>
-/// <param name="portable">A portable copy downloads its own program. The installer would put an installed copy next to it.</param>
+/// <param name="run">Runs the installer with arguments and waits for its end, or replaces the files of a portable copy. False when it does not work.</param>
+/// <param name="portable">A portable copy downloads its own .zip. The installer would put an installed copy next to it.</param>
 internal sealed class Update(Uri releases, string publicKey, Version current, Func<string, string, bool> run, bool portable = false)
 {
-    private const string SetupName = "CrgMonitorSetup.exe", PortableName = "CrgMonitorPortable.exe";
+    private const string SetupName = "CrgMonitorSetup.exe", PortableName = "CrgMonitorPortable.zip";
     private const int MaxSetupLength = 64 * 1024 * 1024, NotFound = 404, FileSeconds = 60, SetupSeconds = 15 * 60;
 
     private static readonly string InfoPath = Path.Combine(AppData.Folder, UpdateInfo.FileName);
@@ -44,11 +44,7 @@ internal sealed class Update(Uri releases, string publicKey, Version current, Fu
     /// <summary>Downloads what the latest release says about itself. False when the server could not be asked, which is usual without internet.</summary>
     public bool Find()
     {
-        try
-        {
-            if (Directory.Exists(SetupFolder)) Directory.Delete(SetupFolder, recursive: true); // left by the last update
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* Next time. */ }
+        DeleteDownloads(); // left by the last update
         try
         {
             using var text = new MemoryStream();
@@ -71,18 +67,35 @@ internal sealed class Update(Uri releases, string publicKey, Version current, Fu
     {
         if (!Find()) throw new IOException("The server with updates cannot be reached.");
         if (Available is not { } update) throw new IOException("There is no newer version.");
+        string name = portable ? PortableName : SetupName;
+        DownloadAndRun(new(releases, $"download/v{update.Version.ToString(3)}/{name}"), name, ChecksumIn(update)!, setup => run(setup, portable ? "" : SetupArguments(language)));
+    }
+
+    /// <summary>Runs only a file with the right checksum. Throws when anything is wrong.</summary>
+    /// <param name="run">Gets the path of the file. False when it does not work.</param>
+    internal static void DownloadAndRun(Uri address, string name, string expected, Func<string, bool> run)
+    {
         Directory.CreateDirectory(SetupFolder);
-        string name = portable ? PortableName : SetupName, setup = Path.Combine(SetupFolder, name);
-        using (var file = File.Create(setup))
+        string path = Path.Combine(SetupFolder, name);
+        using (var file = File.Create(path))
         {
-            int status = Http.Get(new(releases, $"download/v{update.Version.ToString(3)}/{name}"), file, MaxSetupLength, SetupSeconds);
+            int status = Http.Get(address, file, MaxSetupLength, SetupSeconds);
             if (status != 200) throw new IOException($"{name} cannot be downloaded, the server answered {status}.");
         }
-        // While it is open like this, nobody can change the file after the check. The portable program still has to be moved to its place.
-        using var locked = new FileStream(setup, FileMode.Open, FileAccess.Read, portable ? FileShare.Read | FileShare.Delete : FileShare.Read);
+        // While it is open like this, nobody can change the file after the check.
+        using var locked = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         string checksum = Convert.ToHexStringLower(SHA256.HashData(locked));
-        if (checksum != ChecksumIn(update)) throw new IOException($"{name} is damaged, its checksum is {checksum}.");
-        if (!run(setup, portable ? "" : SetupArguments(language))) throw new IOException($"{name} cannot be started.");
+        if (checksum != expected) throw new IOException($"{name} is damaged, its checksum is {checksum}.");
+        if (!run(path)) throw new IOException($"{name} cannot be started.");
+    }
+
+    internal static void DeleteDownloads()
+    {
+        try
+        {
+            if (Directory.Exists(SetupFolder)) Directory.Delete(SetupFolder, recursive: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* Next time. */ }
     }
 
     private string? ChecksumIn(UpdateInfo info) => portable ? info.PortableSha256 : info.Sha256;

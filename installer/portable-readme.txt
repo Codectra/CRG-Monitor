@@ -10,25 +10,32 @@ Only one CRG Monitor runs at a time. If you have the installed version too, choo
 
 WHERE YOUR DATA IS
 Everything is in the folder "data" next to the program, the settings are in data\settings.ini. The program writes nothing
-into the registry or other folders. Only if you turn on "Start with Windows" in the menu, it adds the shortcut
+into the registry or other folders. If you turn on "Start with Windows" in the menu, it adds the shortcut
 "CRG Monitor Portable.lnk" to your Startup folder (press Win+R and enter shell:startup). Turning it off deletes it.
 Keep the word Portable in the name of the program. Under another name it would behave as the installed version and keep
 its settings in your Windows profile.
 
-WHAT IT CANNOT SHOW
-The temperatures of the CPU, RAM and motherboard. They need a Windows service and the PawnIO driver, and those have to be
-installed into Windows with administrator rights. Use CrgMonitorSetup.exe if you want them. If that service already runs on
-the computer, the portable version shows them too. The load, the GPU temperature and the temperature of NVMe drives work
-without it.
+TEMPERATURES OF THE CPU, RAM AND MOTHERBOARD
+They are off at first, because reading them needs administrator rights and the free PawnIO driver. Turn them on in the menu:
+CPU, RAM and motherboard temperatures (administrator)
+If the driver is missing, the program offers to download it from its author and install it. It stays in Windows until you
+uninstall it in Windows Settings. Windows asks for the administrator rights every time the strip starts. They are only for the
+program in the folder "temperatures", which ends with the strip. Keep the folder where only you can change its files.
+If you do not want to be asked every time, use CrgMonitorSetup.exe, which installs a Windows service. On a computer with that
+service the portable version shows these temperatures too, and the menu does not offer them.
+The load, the GPU temperature and the temperature of NVMe drives work without all this.
 
 NEW VERSION
 The menu offers a new version. One click downloads it, checks the signature of the author, replaces the program and starts it
-again, your settings stay. You can turn off the check for updates in the menu. To do it by hand, choose Exit, replace
-CrgMonitorPortable.exe with the one from https://github.com/Codectra/CRG-Monitor/releases/latest and keep the folder "data".
+again, your settings stay. You can turn off the check for updates in the menu. To do it by hand, choose Exit, download
+CrgMonitorPortable.zip from https://github.com/Codectra/CRG-Monitor/releases/latest and unpack it over the old files. Your
+settings in the folder "data" are not in the .zip, so they stay.
 
 ANOTHER COMPUTER
 Choose Exit and copy the whole folder. If you have added the temperature of a drive and the other computer has a different
-one, it shows a dash there. Remove it and add the new one. Turn on "Start with Windows" again if you want it there.
+one, it shows a dash there. Remove it and add the new one. Turn on "Start with Windows" again if you want it there. If you use
+the temperatures that need the PawnIO driver, the program offers the driver there too.
 
 REMOVAL
-Turn off "Start with Windows", choose Exit and delete the folder.
+Turn off "Start with Windows", choose Exit and delete the folder. If you have added the PawnIO driver and no other program needs
+it, uninstall it in Windows Settings.

@@ -78,6 +78,8 @@ public static class TemperatureFrame
 {
     public const int Size = StateOffset + StateHeader + MaxTextBytes;
     public const string SectionName = @"Global\CrgMonitorCpuTemp";
+    /// <summary>Makes the program of the service read only for a portable strip. After it comes the name of a mutex that the strip owns as long as it wants the temperatures.</summary>
+    public const string ForStripArgument = "--for-strip";
 
     private const uint Magic = 0x54475243; // "CRGT"
     private const uint StateMagic = 0x53475243; // "CRGS"

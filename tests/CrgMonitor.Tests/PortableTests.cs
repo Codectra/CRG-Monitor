@@ -144,6 +144,8 @@ public sealed class PortableTests : IDisposable
         foreach (string text in (string[])["CrgMonitorPortable.exe", @"data\settings.ini", "CRG Monitor Portable.lnk", "shell:startup", "PawnIO", "https://github.com/Codectra/CRG-Monitor/releases/latest"])
             Assert.Contains(text, readme);
         Assert.Contains(MenuTexts.For(Language.English).Autostart, readme);
+        Assert.Contains(MenuTexts.For(Language.English).AdminTemperatures, readme);
+        Assert.Contains($"\"{Path.GetFileName(Path.GetDirectoryName(PortableTemperatures.Reader))}\"", readme);
         Assert.Contains(MenuTexts.For(Language.English).Exit, readme);
     }
 }

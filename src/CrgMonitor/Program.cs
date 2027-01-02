@@ -6,6 +6,7 @@ AppDomain.CurrentDomain.UnhandledException += (_, e) => ErrorLog.Write((Exceptio
 if (args.Contains("--probe")) return Probe();
 if (args.Contains(Updater.FindArgument)) return new Update().Find() ? 0 : 1;
 if (args.Contains(Updater.InstallArgument)) return InstallUpdate();
+if (args is [PortableTemperatures.StartArgument, var strip]) return TemperatureStart.Run(strip, MenuTexts.For(SettingsStore.Load().Language));
 if (args.Contains("--quit") || args.Contains("--uninstall"))
 {
     if (args.Contains("--uninstall")) Autostart.Enabled = false;

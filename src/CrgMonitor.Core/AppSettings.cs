@@ -12,6 +12,8 @@ public sealed class AppSettings
     public int RefreshSeconds { get; set; } = 1;
     public bool FirstRunDone { get; set; }
     public bool CheckForUpdates { get; set; } = true;
+    /// <summary>A portable copy starts a program with administrator rights for the temperatures of the CPU, RAM and motherboard.</summary>
+    public bool AdminTemperatures { get; set; }
     /// <summary>The strip has already got its first disk, or there was none. A disk that the user removed must not come back.</summary>
     public bool DiskOffered { get; set; }
     public StripStyle Style { get; set; } = StripStyle.Line;
@@ -104,6 +106,7 @@ public sealed class AppSettings
                 case "graph": settings.Graph = ParseName(value, settings.Graph, Name); break;
                 case "width": settings.Width = ParseName(value, settings.Width, Name); break;
                 case "temperatures": settings.ShowTemperatures = ParseBool(value, settings.ShowTemperatures); break;
+                case "admintemperatures": settings.AdminTemperatures = ParseBool(value, settings.AdminTemperatures); break;
                 case "updates": settings.CheckForUpdates = ParseBool(value, settings.CheckForUpdates); break;
                 case "diskoffered": settings.DiskOffered = ParseBool(value, settings.DiskOffered); break;
                 case "firstrundone": settings.FirstRunDone = ParseBool(value, settings.FirstRunDone); break;
@@ -125,6 +128,7 @@ public sealed class AppSettings
         .Append("graph=").Append(Name(Graph)).Append('\n')
         .Append("width=").Append(Name(Width)).Append('\n')
         .Append("temperatures=").Append(Format(ShowTemperatures)).Append('\n')
+        .Append("admintemperatures=").Append(Format(AdminTemperatures)).Append('\n')
         .Append("refresh=").Append(ValueText.Number(RefreshSeconds)).Append('\n')
         .Append("updates=").Append(Format(CheckForUpdates)).Append('\n')
         .Append("diskoffered=").Append(Format(DiskOffered)).Append('\n')

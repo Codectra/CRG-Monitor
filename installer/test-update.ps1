@@ -23,7 +23,7 @@ Edit-File Directory.Build.props '<Version>[^<]*' "<Version>$new"
 .\installer\sign-update.ps1 -Key $key -Password $password
 New-Item "$web\releases\latest\download", "$web\releases\download\v$new" -ItemType Directory | Out-Null
 Move-Item artifacts\update.txt "$web\releases\latest\download"
-Move-Item $setup, artifacts\portable\CrgMonitorPortable.exe "$web\releases\download\v$new"
+Move-Item $setup, artifacts\CrgMonitorPortable.zip "$web\releases\download\v$new"
 Edit-File Directory.Build.props '<Version>[^<]*' "<Version>$old"
 .\build.ps1 -SkipTests | Out-Null
 
@@ -65,6 +65,7 @@ Confirm-That 'the old version runs' { (Get-Item $program).VersionInfo.FileVersio
 $before = (Get-Process CrgMonitorPortable).Id
 Start-Process $program '--update'
 Confirm-That 'the program was replaced' { (Test-Path $program) -and (Get-Item $program).VersionInfo.FileVersion -like "$new*" } -Seconds 60
+Confirm-That 'the program for the temperatures too' { (Get-Item "$portable\temperatures\CrgMonitorTemp.exe").VersionInfo.FileVersion -like "$new*" }
 Confirm-That 'the new strip is running, and nothing else' { $now = @(Get-Process CrgMonitor* -ErrorAction SilentlyContinue | Where-Object Name -ne CrgMonitorTemp); $now.Count -eq 1 -and $now[0].Id -ne $before -and $now[0].Path -eq $program } -Seconds 60
 Confirm-That 'the settings were kept' { (Get-Content "$portable\data\settings.ini") -contains 'style=columns' }
 Confirm-That 'the next check removes the old program' { (Start-Process $program '--find-update' -PassThru -Wait).ExitCode -eq 0 -and -not (Test-Path "$portable\data\update") }

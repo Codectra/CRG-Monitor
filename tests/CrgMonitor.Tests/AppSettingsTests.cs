@@ -22,6 +22,7 @@ public class AppSettingsTests
             RefreshSeconds = 5,
             FirstRunDone = true,
             CheckForUpdates = false,
+            AdminTemperatures = true,
         };
         s.Update(new("cpu", false, DisplayMode.Number));
         s.Update(new("gpu", true, DisplayMode.Graph));
@@ -36,6 +37,8 @@ public class AppSettingsTests
         Assert.Equal(5, r.RefreshSeconds);
         Assert.True(r.FirstRunDone);
         Assert.False(r.CheckForUpdates);
+        Assert.True(r.AdminTemperatures);
+        Assert.False(AppSettings.Parse("").AdminTemperatures); // asking for administrator rights is never a default
     }
 
     [Theory]

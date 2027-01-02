@@ -29,13 +29,13 @@ internal sealed class FakeReleases : IDisposable
         _ = ServeAsync();
     }
 
-    /// <param name="portable">The portable program, releases before it had none.</param>
+    /// <param name="portable">The .zip with the portable version, releases before it had none.</param>
     public void Publish(string version, byte[] setup, byte[]? portable = null)
     {
         static string Checksum(byte[] file) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(file));
         Files["/releases/latest/download/update.txt"] = Encoding.UTF8.GetBytes(TestKey.Sign(version, Checksum(setup), portable: portable is null ? null : Checksum(portable)));
         Files[$"/releases/download/v{version}/CrgMonitorSetup.exe"] = setup;
-        if (portable is not null) Files[$"/releases/download/v{version}/CrgMonitorPortable.exe"] = portable;
+        if (portable is not null) Files[$"/releases/download/v{version}/CrgMonitorPortable.zip"] = portable;
     }
 
     public void Dispose() => _listener.Dispose();

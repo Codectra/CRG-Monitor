@@ -3,7 +3,7 @@
 # The files it names then belong to a release with the tag v and the version, for example v1.1.0.
 param(
     [string] $Setup = "$PSScriptRoot\..\artifacts\CrgMonitorSetup.exe",
-    [string] $Portable = "$PSScriptRoot\..\artifacts\portable\CrgMonitorPortable.exe",
+    [string] $Portable = "$PSScriptRoot\..\artifacts\CrgMonitorPortable.zip",
     [string] $Version,
     [string] $Key = "$HOME\CRG Monitor update key.pem",
     [string] $Source = "$PSScriptRoot\..\src\CrgMonitor.Core\UpdateKey.cs",
@@ -16,9 +16,18 @@ function Get-Version([string] $Path) {
     $info = (Get-Item $Path).VersionInfo
     "$($info.FileMajorPart).$($info.FileMinorPart).$($info.FileBuildPart)"
 }
+function Get-PortableVersion {
+    $program = New-TemporaryFile
+    $zip = [IO.Compression.ZipFile]::OpenRead($Portable)
+    try {
+        [IO.Compression.ZipFileExtensions]::ExtractToFile($zip.GetEntry('CrgMonitorPortable.exe'), $program, $true)
+        Get-Version $program
+    }
+    finally { $zip.Dispose(); Remove-Item $program }
+}
 if (-not $Version) {
     $Version = Get-Version $Setup
-    if ((Get-Version $Portable) -ne $Version) { throw 'The installer and the portable program have different versions. Run build.ps1 again.' }
+    if ((Get-PortableVersion) -ne $Version) { throw 'The installer and the portable version are not of the same version. Run build.ps1 again.' }
 }
 if (-not $Password) { $Password = Read-Host 'Password for the key' -AsSecureString }
 
@@ -28,8 +37,8 @@ $point = $pair.ExportParameters($false).Q
 if (-not (Get-Content $Source -Raw).Contains("`"$([Convert]::ToBase64String($point.X + $point.Y))`"")) { throw 'The program has another key, so it would refuse this update.' }
 
 # A program built before the key was created would refuse every update for ever.
-foreach ($program in $Setup, $Portable) {
-    if ((Get-Item $Source).LastWriteTime -gt (Get-Item $program).LastWriteTime) { throw "The key is newer than $program. Run build.ps1 again." }
+foreach ($file in $Setup, $Portable) {
+    if ((Get-Item $Source).LastWriteTime -gt (Get-Item $file).LastWriteTime) { throw "The key is newer than $file. Run build.ps1 again." }
 }
 
 function Get-Checksum([string] $Path) { (Get-FileHash $Path -Algorithm SHA256).Hash.ToLowerInvariant() }
@@ -45,4 +54,4 @@ Set-Content $file (@(
     "portable-sha256=$portableChecksum"
     "portable-signature=$(Get-Signature "CRG Monitor portable $Version $portableChecksum")"
 ) -join "`n")
-Write-Host "Signed version $Version. The release v$Version needs CrgMonitorPortable.zip and these files:`n$Setup`n$Portable`n$file"
+Write-Host "Signed version $Version. The release v$Version needs these files:`n$Setup`n$Portable`n$file"

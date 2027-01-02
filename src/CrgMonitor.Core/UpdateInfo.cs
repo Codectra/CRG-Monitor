@@ -7,7 +7,7 @@ namespace CrgMonitor.Core;
 /// What the file update.txt of a release says: the number of the version and the checksum of its installer, signed by the author.
 /// installer\sign-update.ps1 creates it.
 /// </summary>
-/// <param name="PortableSha256">The checksum of the portable program, which has a signature of its own. Null when the release has none.</param>
+/// <param name="PortableSha256">The checksum of the .zip with the portable version, which has a signature of its own. Null when the release has none.</param>
 public sealed record UpdateInfo(Version Version, string Sha256, string? PortableSha256 = null)
 {
     public const string FileName = "update.txt";
@@ -36,7 +36,7 @@ public sealed record UpdateInfo(Version Version, string Sha256, string? Portable
             }
         }
         if (!Version.TryParse(version, out var number) || number.Build < 0 || number.ToString(3) != version) return null;
-        // The names are there so that a signature can never be used for something else, not even the one of the installer for the portable program.
+        // The names are there so that a signature can never be used for something else, not even the one of the installer for the portable version.
         if (!IsChecksum(checksum) || !IsSigned($"CRG Monitor {version} {checksum}", signature, publicKey)) return null;
         bool hasPortable = IsChecksum(portable) && IsSigned($"CRG Monitor portable {version} {portable}", portableSignature, publicKey);
         return new(number, checksum, hasPortable ? portable : null);

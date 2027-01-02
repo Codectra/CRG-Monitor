@@ -13,6 +13,7 @@ internal static class StripMenu
         nint menu = Native.CreatePopupMenu();
         for (int i = 0; i < settings.Entries.Count; i++) WriteEntry(menu, i, settings, marks);
         AddItem(menu, MenuCommand.Temperatures, texts.Temperatures, settings.ShowTemperatures);
+        if (PortableTemperatures.IsOffered(settings.AdminTemperatures)) AddItem(menu, MenuCommand.AdminTemperatures, texts.AdminTemperatures, settings.AdminTemperatures);
         AddSensors(menu, settings, sensors, texts);
         AddSeparator(menu);
         AddChoices<StripStyle>(menu, texts.Look, MenuCommand.Style, texts.Name, settings.Style);
@@ -38,7 +39,7 @@ internal static class StripMenu
         AddItem(menu, MenuCommand.Support, texts.Support, false);
         Native.SetMenuItemBitmaps(menu, MenuCommand.Support, 0, marks.Logo, marks.Logo);
         AddItem(menu, MenuCommand.Exit, texts.Exit, false);
-        foreach (int item in (int[])[MenuCommand.Temperatures, MenuCommand.Autostart, MenuCommand.CheckForUpdates]) Native.SetMenuItemBitmaps(menu, item, 0, 0, marks.Check);
+        foreach (int item in (int[])[MenuCommand.Temperatures, MenuCommand.AdminTemperatures, MenuCommand.Autostart, MenuCommand.CheckForUpdates]) Native.SetMenuItemBitmaps(menu, item, 0, 0, marks.Check);
         return menu;
     }
 

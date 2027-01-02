@@ -67,9 +67,10 @@ A value that cannot be read shows `–`, never a made-up number. Not supported: 
 
 It keeps its settings and everything else in the folder `data` next to the program, so you can copy the whole folder to another computer.
 
-- **Temperatures of the CPU, RAM and motherboard are missing,** because they need a Windows service and the PawnIO driver. It shows them only on a computer where the installed version has already added both.
-- **Updates in one click** work here too. The program replaces itself and keeps `data`.
-- **Start with Windows** adds a shortcut to your Startup folder, the only thing it ever puts outside its own folder. Turn it off before you delete the program.
+- **Temperatures of the CPU, RAM and motherboard** are off at first, because reading them needs administrator rights. Turn them on with **CPU, RAM and motherboard temperatures (administrator)** in the menu. If the PawnIO driver is missing, the program offers to download it from its author. Windows then asks for the rights every time the strip starts, only an installed service can do without that.
+- **PawnIO stays in Windows** when you delete the portable version, and another computer needs its own. Uninstall it in Windows Settings.
+- **Updates in one click** work here too. The program replaces its files and keeps `data`.
+- **Start with Windows** adds a shortcut to your Startup folder. Apart from PawnIO it is the only thing that the program ever puts outside its own folder. Turn it off before you delete the program.
 - Only one strip runs at a time, installed or portable. In a read-only folder it works, but it does not keep your settings.
 - Keep the word `Portable` in the name of the program, that is how it knows.
 
@@ -86,7 +87,7 @@ Tried it on other hardware? [Tell us](../../issues), also when it works. Right-c
 ## How it works
 
 - `CrgMonitor.exe` draws the strip, without administrator rights.
-- `CrgMonitorTemp.exe` is a small Windows service that reads the temperatures which need PawnIO. It publishes them in shared memory that the app can only read, accepts no commands and never changes fans or pumps.
+- `CrgMonitorTemp.exe` is a small Windows service that reads the temperatures which need PawnIO. It publishes them in shared memory that the app can only read, accepts no commands and never changes fans or pumps. The portable version starts the same program without a service, and it ends with the strip.
 - If the anti-cheat of a game objects to PawnIO, uninstall PawnIO and restart Windows. CRG Monitor keeps working without those temperatures.
 
 ## Building
