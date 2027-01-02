@@ -31,7 +31,7 @@ public readonly record struct GraphBox(GraphKind Kind, int X, int Y, int Width, 
 /// <param name="Label">The name of the item, shortened if it does not fit.</param>
 public sealed record StripItem(StripEntry Entry, string Label, int X, int Width, TextBox[] Texts, GraphBox? Graph);
 
-public sealed record StripPlan(StripItem[] Items, int Width);
+public sealed record StripPlan(StripItem[] Items, int Width, int Height);
 
 /// <summary>
 /// Decides where everything in the strip goes. Sizes in this file are pixels at 100 % scaling.
@@ -41,7 +41,7 @@ public sealed class StripLayout
     /// <summary>The tallest style. The standard taskbar is 48 px high.</summary>
     public const int ContentHeight = 40;
 
-    private const double Padding = 8, Gap = 5, VerticalBody = 29;
+    private const double Padding = 8, Gap = 5, VerticalBody = 29, StackGap = 8;
 
     /// <summary>
     /// What one metric shows. AnyTemperature keeps all metrics equally wide, even if RAM has no temperature.
@@ -60,17 +60,33 @@ public sealed class StripLayout
     private readonly int _height;
     private readonly Func<string, int, int> _measure;
     private readonly StripWidth _width;
+    private readonly StripPlacement _placement;
+    /// <summary>No item may be narrower. In a stack all of them are as wide as the widest one.</summary>
+    private readonly int _minimum;
 
-    private StripLayout(StripEntry[] visible, bool ramTemperature, double scale, int height, Func<string, int, int> measure, StripWidth width) =>
-        (_visible, _ramTemperature, _scale, _height, _measure, _width) = (visible, ramTemperature, scale, height, measure, width);
+    private StripLayout(StripEntry[] visible, bool ramTemperature, double scale, int height, Func<string, int, int> measure, StripWidth width, StripPlacement placement, int minimum) =>
+        (_visible, _ramTemperature, _scale, _height, _measure, _width, _placement, _minimum) = (visible, ramTemperature, scale, height, measure, width, placement, minimum);
 
-    /// <summary>Lays the metrics out left to right. When they do not fit, the strip gets narrower, and at last it shows only numbers.</summary>
+    private bool Stacked => _placement == StripPlacement.Vertical;
+
+    /// <summary>
+    /// Lays the metrics out left to right. When they do not fit, the strip gets narrower, and at last it shows only numbers.
+    /// A vertical strip has them below each other, all equally wide.
+    /// </summary>
     /// <param name="ramTemperature">Whether this PC has memory modules with a readable sensor.</param>
+    /// <param name="height">Of the taskbar. A floating strip is as high as it needs.</param>
+    /// <param name="available">The largest width of a strip that is not vertical.</param>
     /// <param name="measure">Returns the width of a text at a font size, both in device pixels.</param>
     public static StripPlan Build(AppSettings settings, bool ramTemperature, double scale, int height, int available, Func<string, int, int> measure)
     {
         var visible = settings.Entries.Where(entry => entry.Visible).ToArray();
-        StripPlan Try(StripStyle style, StripWidth width) => new StripLayout(visible, ramTemperature, scale, height, measure, width).Build(settings, style);
+        StripPlan Try(StripStyle style, StripWidth width, int minimum = 0) =>
+            new StripLayout(visible, ramTemperature, scale, height, measure, width, settings.Placement, minimum).Build(settings, style);
+        if (settings.Placement == StripPlacement.Vertical)
+        {
+            int widest = Try(settings.Style, settings.Width).Items.Select(item => item.Width).DefaultIfEmpty().Max();
+            return Try(settings.Style, settings.Width, widest);
+        }
         for (var width = settings.Width; width >= StripWidth.Narrow; width--)
         {
             var plan = Try(settings.Style, width);
@@ -83,7 +99,8 @@ public sealed class StripLayout
     {
         var items = new List<StripItem>(_visible.Length);
         bool anyTemperature = settings.ShowTemperatures && (_ramTemperature || _visible.Any(entry => entry.Metric is MetricKind.Cpu or MetricKind.Gpu));
-        int x = Px(Padding);
+        var heights = new List<int>(_visible.Length);
+        int padding = Px(Padding), x = padding, y = padding;
         foreach (var entry in _visible)
         {
             bool added = entry.Metric is null, number = style == StripStyle.Columns || entry.Mode != DisplayMode.Graph;
@@ -98,7 +115,7 @@ public sealed class StripLayout
                 anyTemperature && !added,
                 OnlyTemperature: added);
             var texts = new List<TextBox>(3);
-            var (width, graph) = style switch
+            var (width, height, graph) = style switch
             {
                 StripStyle.Line when _width == StripWidth.Narrow => NarrowLine(content, texts),
                 StripStyle.Line => Line(content, texts),
@@ -107,100 +124,112 @@ public sealed class StripLayout
                 StripStyle.Vertical => Vertical(content, texts),
                 _ => Columns(content, texts),
             };
-            if (items.Count > 0) x += style == StripStyle.Columns ? Px(8, 12, 18) : Px(9, 15, 20);
-            items.Add(new(entry, label, x, width,
-                texts.Select(t => t with { X = t.X + x }).ToArray(),
-                graph is { } g ? g with { X = g.X + x } : null));
-            x += width;
+            if (items.Count > 0)
+            {
+                if (Stacked) y += Px(StackGap);
+                else x += style == StripStyle.Columns ? Px(8, 12, 18) : Px(9, 15, 20);
+            }
+            items.Add(Move(new(entry, label, 0, width, texts.ToArray(), graph), x, Stacked ? y : 0));
+            heights.Add(height);
+            if (Stacked) y += height;
+            else x += width;
         }
-        return new(items.ToArray(), x + Px(Padding));
+        if (Stacked) return new(items.ToArray(), x + _minimum + padding, y + padding);
+        int total = _placement == StripPlacement.Taskbar ? _height : heights.DefaultIfEmpty().Max() + 2 * padding;
+        return new(items.Select((item, index) => Move(item, 0, Math.Max(0, (total - heights[index]) / 2))).ToArray(), x + padding, total);
     }
 
-    private (int Width, GraphBox? Graph) Line(Content show, List<TextBox> texts)
+    private static StripItem Move(StripItem item, int x, int y) => item with
+    {
+        X = item.X + x,
+        Texts = item.Texts.Select(text => text with { X = text.X + x, Y = text.Y + y }).ToArray(),
+        Graph = item.Graph is { } graph ? graph with { X = graph.X + x, Y = graph.Y + y } : null,
+    };
+
+    // The looks below start at zero and return their size. Build then puts them to their place.
+
+    private (int Width, int Height, GraphBox? Graph) Line(Content show, List<TextBox> texts)
     {
         int font = Px(12);
         int label = show.LabelWidth, percent = PercentWidth(font), temperature = TemperatureWidth(font), gap = Px(Gap);
         int row = Px(11), space = Px(4), graph = Px(20);
-        int width = label + gap + (show.OnlyTemperature ? temperature : percent) + (show.AnyTemperature ? gap + temperature : 0) + WiderGraph(show);
-        int top = Top(show.Graph ? row + space + graph : row);
-        texts.Add(new(TextRole.Label, show.LabelFont, 0, top, label, row, TextAlign.Left));
+        int width = AtLeastMinimum(label + gap + (show.OnlyTemperature ? temperature : percent) + (show.AnyTemperature ? gap + temperature : 0) + WiderGraph(show));
+        texts.Add(new(TextRole.Label, show.LabelFont, 0, 0, label, row, TextAlign.Left));
         int right = width;
-        if (show.Temperature)
-        {
-            texts.Add(new(TextRole.Temperature, font, right - temperature, top, temperature, row, TextAlign.Right));
-            right -= temperature + gap;
-        }
-        if (show.Percent) texts.Add(new(TextRole.Percent, font, right - percent, top, percent, row, TextAlign.Right));
+        if (show.Temperature) texts.Add(new(TextRole.Temperature, font, right - temperature, 0, temperature, row, TextAlign.Right));
+        // In a stack the place of a missing temperature stays empty, so that all loads are in one column.
+        if (show.Temperature || Stacked && show.AnyTemperature) right -= temperature + gap;
+        if (show.Percent) texts.Add(new(TextRole.Percent, font, right - percent, 0, percent, row, TextAlign.Right));
         else if (!show.Temperature) texts[0] = texts[0] with { Width = width };
-        return (width, show.Graph ? new(GraphKind.Solid, 0, top + row + space, width, graph) : null);
+        return show.Graph ? (width, row + space + graph, new(GraphKind.Solid, 0, row + space, width, graph)) : (width, row, null);
     }
 
     /// <summary>The text above the graph decides how wide an item is. So the temperature moves down next to the graph.</summary>
-    private (int Width, GraphBox? Graph) NarrowLine(Content show, List<TextBox> texts)
+    private (int Width, int Height, GraphBox? Graph) NarrowLine(Content show, List<TextBox> texts)
     {
         int font = Px(12), gap = Px(Gap), main = MainWidth(show, font), temperature = TemperatureWidth(font);
-        int width = show.LabelWidth + gap + main;
+        int width = AtLeastMinimum(show.LabelWidth + gap + main);
         bool moved = show.Main && show.SideTemperature;
         int row = Px(11), space = Px(4), lower = show.Graph ? Px(20) : moved ? row : 0;
-        int top = Top(lower > 0 ? row + space + lower : row), lowerTop = top + row + space;
-        texts.Add(new(TextRole.Label, show.LabelFont, 0, top, show.LabelWidth, row, TextAlign.Left));
-        if (show.Main) texts.Add(new(show.MainRole, font, width - main, top, main, row, TextAlign.Right));
+        int lowerTop = row + space;
+        texts.Add(new(TextRole.Label, show.LabelFont, 0, 0, show.LabelWidth, row, TextAlign.Left));
+        if (show.Main) texts.Add(new(show.MainRole, font, width - main, 0, main, row, TextAlign.Right));
         if (moved) texts.Add(new(TextRole.Temperature, font, width - temperature, lowerTop, temperature, lower, TextAlign.Right));
-        else if (show.SideTemperature) texts.Add(new(TextRole.Temperature, font, width - temperature, top, temperature, row, TextAlign.Right));
-        return (width, show.Graph ? new(GraphKind.Solid, 0, lowerTop, moved ? width - temperature - gap : width, lower) : null);
+        else if (show.SideTemperature) texts.Add(new(TextRole.Temperature, font, width - temperature, 0, temperature, row, TextAlign.Right));
+        return (width, lower > 0 ? lowerTop + lower : row, show.Graph ? new(GraphKind.Solid, 0, lowerTop, moved ? width - temperature - gap : width, lower) : null);
     }
 
-    private (int Width, GraphBox? Graph) Big(Content show, List<TextBox> texts)
+    private (int Width, int Height, GraphBox? Graph) Big(Content show, List<TextBox> texts)
     {
         int bigFont = Px(17, 20, 20), font = Px(11);
         int number = MainWidth(show, bigFont), side = show.LabelWidth, sideX = show.Main ? number + Px(Gap) : 0;
         if (show.AnyTemperature) side = Math.Max(side, TemperatureWidth(font));
         int main = Px(20), sideRow = Px(9), space = Px(6), bar = Px(3);
-        int width = Math.Max(sideX + side, Px(40));
-        int top = Top(show.Graph ? main + space + bar : main);
-        if (show.Main) texts.Add(new(show.MainRole, bigFont, 0, top, number, main, TextAlign.Right));
-        texts.Add(new(TextRole.Label, show.LabelFont, sideX, top, side, show.SideTemperature ? sideRow : main, TextAlign.Left));
-        if (show.SideTemperature) texts.Add(new(TextRole.Temperature, font, sideX, top + main - sideRow, side, sideRow, TextAlign.Left));
-        return (width, show.Graph ? new(GraphKind.Bar, 0, top + main + space, width, bar) : null);
+        int width = AtLeastMinimum(Math.Max(sideX + side, Px(40)));
+        if (show.Main) texts.Add(new(show.MainRole, bigFont, 0, 0, number, main, TextAlign.Right));
+        texts.Add(new(TextRole.Label, show.LabelFont, sideX, 0, side, show.SideTemperature ? sideRow : main, TextAlign.Left));
+        if (show.SideTemperature) texts.Add(new(TextRole.Temperature, font, sideX, main - sideRow, side, sideRow, TextAlign.Left));
+        return show.Graph ? (width, main + space + bar, new(GraphKind.Bar, 0, main + space, width, bar)) : (width, main, null);
     }
 
-    private (int Width, GraphBox? Graph) Overlay(Content show, List<TextBox> texts)
+    private (int Width, int Height, GraphBox? Graph) Overlay(Content show, List<TextBox> texts)
     {
         int font = Px(10), bigFont = Px(17);
         int label = show.LabelWidth, temperature = TemperatureWidth(font), number = MainWidth(show, bigFont);
-        int edge = Px(4, 5, 5), tile = Px(ContentHeight), firstRow = Px(8), top = Top(tile);
-        int width = Math.Max(Px(50, 72, 72), 2 * edge + Math.Max(label + Px(Gap) + temperature, number)) + WiderGraph(show);
-        texts.Add(new(TextRole.Label, show.LabelFont, edge, top + edge, label, firstRow, TextAlign.Left));
-        if (show.SideTemperature) texts.Add(new(TextRole.Temperature, font, width - edge - temperature, top + edge, temperature, firstRow, TextAlign.Right));
-        if (show.Main) texts.Add(new(show.MainRole, bigFont, edge, top + Px(18), number, Px(17), TextAlign.Left));
-        return (width, show.Graph ? new(GraphKind.Backdrop, 0, top, width, tile) : null);
+        int edge = Px(4, 5, 5), tile = Px(ContentHeight), firstRow = Px(8);
+        int width = AtLeastMinimum(Math.Max(Px(50, 72, 72), 2 * edge + Math.Max(label + Px(Gap) + temperature, number)) + WiderGraph(show));
+        texts.Add(new(TextRole.Label, show.LabelFont, edge, edge, label, firstRow, TextAlign.Left));
+        if (show.SideTemperature) texts.Add(new(TextRole.Temperature, font, width - edge - temperature, edge, temperature, firstRow, TextAlign.Right));
+        if (show.Main) texts.Add(new(show.MainRole, bigFont, edge, Px(18), number, Px(17), TextAlign.Left));
+        return (width, tile, show.Graph ? new(GraphKind.Backdrop, 0, 0, width, tile) : null);
     }
 
-    private (int Width, GraphBox? Graph) Vertical(Content show, List<TextBox> texts)
+    private (int Width, int Height, GraphBox? Graph) Vertical(Content show, List<TextBox> texts)
     {
-        int font = Px(13), gap = Px(Gap), body = Px(VerticalBody), top = Top(body);
+        int font = Px(13), gap = Px(Gap), body = Px(VerticalBody);
         int width = Px(9);
-        texts.Add(new(TextRole.Label, show.LabelFont, 0, top, width, body, TextAlign.Center, Vertical: true));
+        texts.Add(new(TextRole.Label, show.LabelFont, 0, 0, width, body, TextAlign.Center, Vertical: true));
         if (show.Percent || show.Temperature)
         {
             int values = Math.Max(PercentWidth(font), TemperatureWidth(font));
-            AddValues(show, texts, font, font, width + gap, top, values, body, TextAlign.Left);
+            AddValues(show, texts, font, font, width + gap, 0, values, body, TextAlign.Left);
             width += gap + values;
         }
-        if (!show.Graph) return (width, null);
-        int graph = Px(22, 43, 43) + WiderGraph(show);
-        return (width + gap + graph, new(GraphKind.Solid, width + gap, top, graph, body));
+        if (!show.Graph) return (AtLeastMinimum(width), body, null);
+        int graph = Math.Max(Px(22, 43, 43) + WiderGraph(show), _minimum - width - gap);
+        return (width + gap + graph, body, new(GraphKind.Solid, width + gap, 0, graph, body));
     }
 
-    private (int Width, GraphBox? Graph) Columns(Content show, List<TextBox> texts)
+    private (int Width, int Height, GraphBox? Graph) Columns(Content show, List<TextBox> texts)
     {
         int font = Px(12), smallFont = Px(11);
         int width = Math.Max(show.LabelWidth, MainWidth(show, font));
         if (show.Temperature) width = Math.Max(width, TemperatureWidth(smallFont));
-        int label = Px(8), space = Px(4), values = Px(24), top = Top(label + space + values);
-        texts.Add(new(TextRole.Label, show.LabelFont, 0, top, width, label, TextAlign.Center));
-        AddValues(show, texts, font, smallFont, 0, top + label + space, width, values, TextAlign.Center);
-        return (width, null);
+        width = AtLeastMinimum(width);
+        int label = Px(8), space = Px(4), values = Px(24);
+        texts.Add(new(TextRole.Label, show.LabelFont, 0, 0, width, label, TextAlign.Center));
+        AddValues(show, texts, font, smallFont, 0, label + space, width, values, TextAlign.Center);
+        return (width, label + space + values, null);
     }
 
     /// <summary>The load above the temperature, or the only one of them centered.</summary>
@@ -218,7 +247,8 @@ public sealed class StripLayout
 
     private int WiderGraph(Content show) => _width == StripWidth.Wide && show.Graph ? Px(35) : 0;
 
-    private int Top(int content) => Math.Max(0, (_height - content) / 2);
+    private int AtLeastMinimum(int width) => Math.Max(width, _minimum);
+
 
     /// <summary>The built-in metrics are equally wide. An added one is as wide as its own name.</summary>
     private int MetricLabelWidth(int font) => _visible.Where(entry => entry.Metric is not null).Max(entry => _measure(entry.Label, font));

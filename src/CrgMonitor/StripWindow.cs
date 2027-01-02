@@ -6,8 +6,9 @@ using Microsoft.Win32;
 namespace CrgMonitor;
 
 /// <summary>
-/// The strip next to the taskbar arrow. A hidden controller window receives timers and system messages.
-/// The visible strip belongs to the taskbar, so it stays above it, and is recreated whenever Explorer restarts.
+/// The strip next to the taskbar arrow or floating on a screen. A hidden controller window receives timers and system messages.
+/// On the taskbar the visible strip belongs to it, so it stays above it, and is recreated whenever Explorer restarts.
+/// A floating strip belongs to nobody and the user can drag it.
 /// </summary>
 internal sealed unsafe class StripWindow
 {
@@ -15,11 +16,16 @@ internal sealed unsafe class StripWindow
     private const string StripClass = "CrgMonitorStrip";
     private const uint SampleReady = Native.WM_APP + 1;
     private const int PlacementIntervalMs = 500, HistoryLength = 240;
+    /// <summary>How far the mouse has to move before the strip does, at 100 % scaling. A hand shakes a bit during a click.</summary>
+    private const int DragStart = 4;
+    private const int LeftButton = 1; // in wParam of mouse messages
 
     private static StripWindow s_current = null!;
 
     private readonly AppSettings _settings;
     private readonly string _taskbarClass;
+    private readonly Func<IReadOnlyList<Screen>> _screens;
+    private readonly Func<nint> _activeWindow;
     private readonly StripRenderer _renderer = new();
     private readonly Dictionary<string, History> _histories = [];
     private readonly PortableTemperatures _temperatures = new();
@@ -34,13 +40,22 @@ internal sealed unsafe class StripWindow
     private long _shownAt;
     private volatile Snapshot? _pending;
     private nint _strip, _owner;
-    private (int Right, int Top, int Height, int TaskbarWidth, uint Dpi) _place;
-    private bool _visible, _lightTheme, _asking;
+    /// <summary>The app that covers the whole screen with a floating strip. Zero when there is none.</summary>
+    private nint _covering;
+    private Place _place;
+    /// <summary>Where the mouse holds the strip, from its corner. Null when it does not.</summary>
+    private Point? _grip;
+    private bool _visible, _lightTheme, _asking, _dragged;
 
-    private StripWindow(AppSettings settings, string taskbarClass, Updater updater)
+    /// <param name="Space">The whole taskbar, or the free part of the screen of a floating strip.</param>
+    /// <param name="Right">Where the strip ends on the taskbar.</param>
+    /// <param name="Spot">Where a floating strip is.</param>
+    private readonly record struct Place(StripPlacement Placement, Rect Space, uint Dpi, int Right = 0, FloatingSpot Spot = default);
+
+    private StripWindow(AppSettings settings, string taskbarClass, Updater updater, Func<IReadOnlyList<Screen>> screens, Func<nint> activeWindow)
     {
         s_current = this;
-        (_settings, _taskbarClass, _updater) = (settings, taskbarClass, updater);
+        (_settings, _taskbarClass, _updater, _screens, _activeWindow) = (settings, taskbarClass, updater, screens, activeWindow);
         _lightTheme = ReadLightTheme();
         nint instance = Native.GetModuleHandleW(0);
         RegisterClass(ControllerClass, instance, &ControllerProc);
@@ -59,9 +74,11 @@ internal sealed unsafe class StripWindow
 
     /// <summary>Shows the strip until the controller window is closed.</summary>
     /// <param name="taskbarClass">Tests use a window of their own instead of the real taskbar.</param>
-    public static void Run(AppSettings settings, Updater updater, string taskbarClass = "Shell_TrayWnd")
+    /// <param name="screens">And also screens of their own, by default the real ones.</param>
+    /// <param name="activeWindow">And they say which window the user works with.</param>
+    public static void Run(AppSettings settings, Updater updater, string taskbarClass = "Shell_TrayWnd", Func<IReadOnlyList<Screen>>? screens = null, Func<nint>? activeWindow = null)
     {
-        var window = new StripWindow(settings, taskbarClass, updater);
+        var window = new StripWindow(settings, taskbarClass, updater, screens ?? Screens.All, activeWindow ?? Native.GetForegroundWindow);
         while (Native.GetMessageW(out var message, 0, 0, 0) > 0) Native.DispatchMessageW(message);
         window._sampler.Dispose();
         window._renderer.Dispose();
@@ -88,6 +105,10 @@ internal sealed unsafe class StripWindow
             {
                 case Native.WM_MOUSEACTIVATE: return Native.MA_NOACTIVATE;
                 case Native.WM_RBUTTONUP: s_current.ShowMenu(); return 0;
+                case Native.WM_LBUTTONDOWN: s_current.StartDrag(PointOf(lParam)); return 0;
+                case Native.WM_MOUSEMOVE: s_current.Drag(PointOf(lParam), held: (wParam & LeftButton) != 0); return 0;
+                case Native.WM_LBUTTONUP: s_current.StopDrag(); return 0;
+                case Native.WM_CAPTURECHANGED: s_current.EndDrag(); return 0;
                 case Native.WM_DESTROY: s_current.OnStripDestroyed(hwnd); break;
             }
         }
@@ -95,11 +116,13 @@ internal sealed unsafe class StripWindow
         return Native.DefWindowProcW(hwnd, message, wParam, lParam);
     }
 
+    private static Point PointOf(nint lParam) => new((short)lParam, (short)(lParam >> 16));
+
     private bool OnControllerMessage(uint message, nint wParam)
     {
         if (message == _taskbarCreated)
         {
-            DestroyStrip();
+            if (_owner != 0) DestroyStrip(); // A floating one has nothing to do with the taskbar.
             UpdatePlacement();
             return true;
         }
@@ -168,21 +191,38 @@ internal sealed unsafe class StripWindow
     private void UpdatePlacement()
     {
         nint taskbar = Native.FindWindowW(_taskbarClass, null);
+        if (_settings.Placement != StripPlacement.Taskbar)
+        {
+            var screens = _screens();
+            if (screens.Count == 0) return;
+            var screen = Screens.Find(screens, _settings.Spot.Screen);
+            bool covered = IsCovered(screen, taskbar);
+            if (PrepareStrip(owner: 0)) PutStrip(new(_settings.Placement, screen.Work, screen.Dpi, Spot: _settings.Spot), visible: !covered || _grip is not null);
+            return;
+        }
         nint tray = taskbar == 0 ? 0 : Native.FindWindowExW(taskbar, 0, "TrayNotifyWnd", null);
         if (tray == 0 || !Native.GetWindowRect(taskbar, out var bar) || !Native.GetWindowRect(tray, out var area))
         {
             DestroyStrip();
             return;
         }
-        if (_strip == 0 || _owner != taskbar || !Native.IsWindow(_strip))
-        {
-            DestroyStrip();
-            CreateStrip(taskbar);
-            if (_strip == 0) return;
-        }
+        if (!PrepareStrip(taskbar)) return;
+        PutStrip(new(StripPlacement.Taskbar, bar, Native.GetDpiForWindow(taskbar), Right: area.Left),
+            visible: bar.Width > bar.Height && Native.IsWindowVisible(taskbar) && !IsFullscreenAppActive(taskbar));
+        if (_visible) KeepInFrontOf(taskbar);
+    }
 
-        bool visible = bar.Width > bar.Height && Native.IsWindowVisible(taskbar) && !IsFullscreenAppActive(taskbar);
-        var place = (area.Left, bar.Top, bar.Height, bar.Width, Native.GetDpiForWindow(taskbar));
+    /// <summary>Creates the strip if there is none, or only one that belongs to something else.</summary>
+    private bool PrepareStrip(nint owner)
+    {
+        if (_strip != 0 && _owner == owner && Native.IsWindow(_strip)) return true;
+        DestroyStrip();
+        CreateStrip(owner);
+        return _strip != 0;
+    }
+
+    private void PutStrip(Place place, bool visible)
+    {
         bool changed = place != _place || visible != _visible;
         _place = place;
         if (visible != _visible)
@@ -191,7 +231,56 @@ internal sealed unsafe class StripWindow
             if (!visible) Native.ShowWindow(_strip, Native.SW_HIDE);
         }
         if (changed) Redraw();
-        if (_visible) KeepInFrontOf(taskbar);
+    }
+
+    private void StartDrag(Point grip)
+    {
+        if (_settings.Placement == StripPlacement.Taskbar) return;
+        (_grip, _dragged) = (grip, false);
+        Native.SetCapture(_strip);
+    }
+
+    /// <param name="point">Where the mouse is now, from the corner of the strip.</param>
+    private void Drag(Point point, bool held)
+    {
+        if (_grip is not { } grip) return;
+        if (!held) // The button was released where the strip could not see it.
+        {
+            StopDrag();
+            return;
+        }
+        double start = DragStart * _place.Dpi / 96.0;
+        if (!_dragged && Math.Abs(point.X - grip.X) < start && Math.Abs(point.Y - grip.Y) < start) return;
+        var screens = _screens();
+        if (screens.Count == 0 || !Native.GetWindowRect(_strip, out var strip)) return;
+        _dragged = true;
+
+        Point mouse = new(strip.Left + point.X, strip.Top + point.Y);
+        var screen = Screens.Find(screens, _settings.Spot.Screen);
+        foreach (var other in screens)
+            if (other.Area.Contains(mouse)) screen = other;
+        // On a screen with another scaling the strip gets larger or smaller, also the part that the mouse holds.
+        double resize = (double)screen.Dpi / _place.Dpi, scale = screen.Dpi / 96.0;
+        int Resized(int length) => (int)Math.Round(length * resize);
+        if (resize != 1) _grip = grip = new(Resized(grip.X), Resized(grip.Y));
+        _settings.Spot = new(screen.Name,
+            ScreenEdge.At(mouse.X - grip.X, Resized(strip.Width), screen.Work.Left, screen.Work.Right, scale),
+            ScreenEdge.At(mouse.Y - grip.Y, Resized(strip.Height), screen.Work.Top, screen.Work.Bottom, scale));
+        UpdatePlacement();
+    }
+
+    private void StopDrag()
+    {
+        Native.ReleaseCapture();
+        EndDrag(); // Windows calls it only when the strip still had the mouse.
+    }
+
+    /// <summary>After the button is released, or when Windows takes the mouse away, for example for a full-screen game.</summary>
+    private void EndDrag()
+    {
+        bool moved = _grip is not null && _dragged;
+        _grip = null;
+        if (moved) SettingsStore.Save(_settings);
     }
 
     /// <summary>
@@ -206,18 +295,20 @@ internal sealed unsafe class StripWindow
         Native.SetWindowPos(_strip, justAbove == 0 ? Native.HWND_TOPMOST : justAbove, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
     }
 
-    private void CreateStrip(nint taskbar)
+    /// <param name="owner">The taskbar, or zero for a floating strip.</param>
+    private void CreateStrip(nint owner)
     {
         _strip = Native.CreateWindowExW(
             Native.WS_EX_LAYERED | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOPMOST,
-            StripClass, "CRG Monitor", Native.WS_POPUP, 0, 0, 0, 0, taskbar, 0, Native.GetModuleHandleW(0), 0);
+            StripClass, "CRG Monitor", Native.WS_POPUP, 0, 0, 0, 0, owner, 0, Native.GetModuleHandleW(0), 0);
         if (_strip == 0) ErrorLog.Write(new InvalidOperationException($"Cannot create the strip window, error {Marshal.GetLastSystemError()}."));
-        _owner = taskbar;
+        _owner = owner;
         _visible = false;
     }
 
     private void DestroyStrip()
     {
+        EndDrag();
         if (_strip != 0 && Native.IsWindow(_strip)) Native.DestroyWindow(_strip);
         _strip = 0;
         _visible = false;
@@ -233,28 +324,60 @@ internal sealed unsafe class StripWindow
     private void Redraw()
     {
         if (_strip == 0 || !_visible) return;
-        var size = _renderer.Draw(_settings, _snapshot, HistoryOf, _place.Height, _place.TaskbarWidth, _place.Dpi, _lightTheme, news: _updater.Available is not null);
-        var position = new Point(_place.Right - size.Width, _place.Top);
+        var (placement, space, dpi, right, spot) = _place;
+        var size = _renderer.Draw(_settings, _snapshot, HistoryOf, space.Height, space.Width, dpi, _lightTheme, news: _updater.Available is not null);
+        var position = placement == StripPlacement.Taskbar
+            ? new Point(right - size.Width, space.Top)
+            : new Point(spot.Horizontal.Place(size.Width, space.Left, space.Right, dpi / 96.0), spot.Vertical.Place(size.Height, space.Top, space.Bottom, dpi / 96.0));
         Native.UpdateLayeredWindow(_strip, 0, position, size, _renderer.Dc, default, 0, new BlendFunction(0, 0, 255, 1), Native.ULW_ALPHA);
         Native.ShowWindow(_strip, Native.SW_SHOWNOACTIVATE);
     }
 
     /// <summary>True when the active window covers the whole monitor with the taskbar and is not part of Windows itself.</summary>
-    private static bool IsFullscreenAppActive(nint taskbar)
+    private bool IsFullscreenAppActive(nint taskbar)
     {
-        nint active = Native.GetForegroundWindow();
-        if (active == 0) return false;
-        Native.GetWindowThreadProcessId(active, out uint activeProcess);
-        Native.GetWindowThreadProcessId(taskbar, out uint explorer);
-        if (activeProcess == explorer) return false;
-
-        nint monitor = Native.MonitorFromWindow(taskbar, 2);
+        nint active = _activeWindow(), monitor = Native.MonitorFromWindow(taskbar, 2);
         var info = new MonitorInfo { Size = sizeof(MonitorInfo) };
-        if (Native.MonitorFromWindow(active, 2) != monitor || !Native.GetMonitorInfoW(monitor, ref info) || !Native.GetWindowRect(active, out var rect)) return false;
+        return active != 0 && Native.MonitorFromWindow(active, 2) == monitor && Native.GetMonitorInfoW(monitor, ref info) && Covers(active, taskbar, info.Monitor, info.Work);
+    }
+
+    /// <summary>
+    /// The same for a floating strip, but also while the user works on another screen and the app is still there.
+    /// Windows puts only the taskbar behind such an app, the strip would stay over a film.
+    /// </summary>
+    private bool IsCovered(in Screen screen, nint taskbar)
+    {
+        nint active = _activeWindow();
+        if (active != 0 && Covers(active, taskbar, screen.Area, screen.Work)) _covering = active;
+        else if (_covering != 0 && (!IsShown(_covering) || !Covers(_covering, taskbar, screen.Area, screen.Work) || IsInFrontOf(_covering, active, screen.Area))) _covering = 0;
+        return _covering != 0;
+    }
+
+    private static bool Covers(nint window, nint taskbar, in Rect monitor, in Rect workArea)
+    {
+        Native.GetWindowThreadProcessId(window, out uint process);
+        Native.GetWindowThreadProcessId(taskbar, out uint explorer);
+        if (process == explorer || !Native.GetWindowRect(window, out var rect)) return false;
         char* name = stackalloc char[64];
-        int length = Native.GetClassNameW(active, name, 64);
-        bool maximized = Native.IsZoomed(active) && (Native.GetWindowLongW(active, Native.GWL_STYLE) & Native.WS_CAPTION) == Native.WS_CAPTION;
-        return HidesTaskbar(rect, maximized, info.Monitor, info.Work, new(name, length));
+        int length = Native.GetClassNameW(window, name, 64);
+        bool maximized = Native.IsZoomed(window) && (Native.GetWindowLongW(window, Native.GWL_STYLE) & Native.WS_CAPTION) == Native.WS_CAPTION;
+        return HidesTaskbar(rect, maximized, monitor, workArea, new(name, length));
+    }
+
+    /// <summary>False also for a window on another virtual desktop, which Windows calls visible.</summary>
+    private static bool IsShown(nint window)
+    {
+        int cloaked = 0;
+        return Native.IsWindowVisible(window) && (Native.DwmGetWindowAttribute(window, Native.DWMWA_CLOAKED, &cloaked, sizeof(int)) != 0 || cloaked == 0);
+    }
+
+    /// <summary>True when the active window is on the screen and in front of the app. The desktop is always behind it.</summary>
+    private static bool IsInFrontOf(nint app, nint active, in Rect screen)
+    {
+        if (active == 0 || !Native.GetWindowRect(active, out var rect) || !screen.Contains(new((rect.Left + rect.Right) / 2, (rect.Top + rect.Bottom) / 2))) return false;
+        for (nint above = Native.GetWindow(app, Native.GW_HWNDPREV); above != 0; above = Native.GetWindow(above, Native.GW_HWNDPREV))
+            if (above == active) return true;
+        return false;
     }
 
     /// <param name="maximized">An ordinary maximized window with a title bar.</param>
@@ -347,6 +470,7 @@ internal sealed unsafe class StripWindow
         if (outdated is not null) _histories.Remove(outdated);
         _sampler.IntervalMs = _settings.RefreshSeconds * 1000;
         SettingsStore.Save(_settings);
+        UpdatePlacement(); // The strip could have left the taskbar, or come back to it.
         LookForUpdates();
         Redraw();
     }

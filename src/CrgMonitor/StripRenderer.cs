@@ -8,6 +8,11 @@ internal sealed unsafe class StripRenderer : IDisposable
     private const uint White = 0xFFFFFF, ObjectFont = 6;
     private const int TransparentBackground = 1, AntialiasedQuality = 4, SemiBold = 600;
     private const double MaxTaskbarShare = 0.4, MinimumMargin = 2;
+    /// <summary>A floating strip never gets smaller than this, a smaller text could not be read anyway.</summary>
+    private const double SmallestScale = 0.3;
+    private const double CornerRadius = 8;
+    /// <summary>The thin line around a floating strip. Without it a dark strip would be lost over a dark window.</summary>
+    private const uint BorderOpacity = 28;
     /// <summary>Nearly invisible, but enough for Windows to send mouse clicks to the strip.</summary>
     private const uint ClickablePixel = 0x01000000;
     /// <summary>Height of capital letters and digits in Segoe UI relative to the font size.</summary>
@@ -25,7 +30,8 @@ internal sealed unsafe class StripRenderer : IDisposable
     private readonly Dictionary<(int Size, bool Vertical), Font> _fonts = [];
     private nint _bitmap;
     private uint* _pixels;
-    private uint[] _canvas = [];
+    private uint[] _canvas = [], _panel = [];
+    private (int Width, int Height, double Scale, bool LightTheme) _panelLook;
     private byte[] _graph = [];
     private int _width, _height;
     private double _scale;
@@ -42,20 +48,33 @@ internal sealed unsafe class StripRenderer : IDisposable
 
     public nint Dc => _dc;
 
+    /// <param name="height">Of the taskbar. For a floating strip of the free part of its screen, and so is the width.</param>
     /// <param name="news">Puts a small dot into the corner, because the menu has something new.</param>
-    public Size Draw(AppSettings settings, Snapshot snapshot, Func<StripEntry, History> history, int height, int taskbarWidth, uint dpi, bool lightTheme, bool news = false)
+    public Size Draw(AppSettings settings, Snapshot snapshot, Func<StripEntry, History> history, int height, int width, uint dpi, bool lightTheme, bool news = false)
     {
-        // On a taskbar lower than the standard one everything shrinks to fit.
-        double scale = Math.Min(dpi / 96.0, height / (StripLayout.ContentHeight + 2 * MinimumMargin));
-        if (scale != _scale)
-        {
-            _scale = scale;
-            ReleaseFonts();
-        }
         // Once seen, the RAM temperature keeps its place, so a short outage does not move the strip.
         _ramTemperature |= snapshot.Temperature(SensorId.Ram) is not null;
-        var plan = StripLayout.Build(settings, _ramTemperature, scale, height, (int)(taskbarWidth * MaxTaskbarShare), Measure);
-        EnsureBitmap(plan.Width, height);
+        bool floating = settings.Placement != StripPlacement.Taskbar;
+        double scale = dpi / 96.0;
+        StripPlan Plan()
+        {
+            if (scale != _scale)
+            {
+                _scale = scale;
+                ReleaseFonts();
+            }
+            return StripLayout.Build(settings, _ramTemperature, scale, height, floating ? width : (int)(width * MaxTaskbarShare), Measure);
+        }
+        // On a taskbar lower than the standard one everything shrinks to fit.
+        if (!floating) scale = Math.Min(scale, height / (StripLayout.ContentHeight + 2 * MinimumMargin));
+        var plan = Plan();
+        // So does a floating strip with many items on a small screen. Rounding can make it a bit larger again.
+        while (floating && (plan.Height > height || plan.Width > width) && scale > SmallestScale)
+        {
+            scale *= Math.Min(0.99, Math.Min((double)height / plan.Height, (double)width / plan.Width));
+            plan = Plan();
+        }
+        EnsureBitmap(plan.Width, plan.Height);
         uint textColor = StripColors.Text(lightTheme);
 
         // GDI text has no transparency: draw it white on black and use the brightness as opacity.
@@ -65,7 +84,8 @@ internal sealed unsafe class StripRenderer : IDisposable
                 DrawText(box, TextFor(box.Role, item, snapshot));
         Native.GdiFlush();
 
-        Array.Fill(_canvas, ClickablePixel);
+        if (floating) Panel(lightTheme).CopyTo(_canvas);
+        else Array.Fill(_canvas, ClickablePixel);
         foreach (var item in plan.Items)
         {
             uint accent = StripColors.Accent(settings.Theme, StripColors.AccentOf(item.Entry), lightTheme);
@@ -79,7 +99,7 @@ internal sealed unsafe class StripRenderer : IDisposable
                 });
         }
         if (plan.Items.Length == 0) DrawDot(textColor);
-        if (news) DrawNews(StripColors.News(lightTheme));
+        if (news) DrawNews(StripColors.News(lightTheme), floating ? _scale : 0);
         _canvas.AsSpan().CopyTo(new Span<uint>(_pixels, _canvas.Length));
         return new(_width, _height);
     }
@@ -160,10 +180,34 @@ internal sealed unsafe class StripRenderer : IDisposable
         Fill((_width - size) / 2, (_height - size) / 2, size, size, color, 160);
     }
 
-    /// <summary>A round dot in the empty space right of the last item.</summary>
-    private void DrawNews(uint color)
+    /// <summary>The background of a floating strip. It changes only with the size, so it is not drawn again for every value.</summary>
+    private uint[] Panel(bool lightTheme)
     {
-        double radius = 2.5 * _scale, centerX = _width - radius - _scale, centerY = radius + 4 * _scale;
+        var look = (_width, _height, _scale, lightTheme);
+        if (look == _panelLook) return _panel;
+        (_panelLook, _panel) = (look, new uint[_width * _height]);
+        var (color, opacity) = StripColors.Panel(lightTheme);
+        uint border = StripColors.Text(lightTheme);
+        double radius = CornerRadius * _scale, line = Math.Max(1, Math.Floor(_scale));
+        for (int y = 0; y < _height; y++)
+            for (int x = 0; x < _width; x++)
+            {
+                // How far the middle of the pixel is from the rounded edge, inside it is negative.
+                double right = Math.Abs(x + 0.5 - _width / 2.0) - _width / 2.0 + radius, down = Math.Abs(y + 0.5 - _height / 2.0) - _height / 2.0 + radius;
+                double outside = Math.Sqrt(Math.Pow(Math.Max(right, 0), 2) + Math.Pow(Math.Max(down, 0), 2)) + Math.Min(Math.Max(right, down), 0) - radius;
+                double covered = Math.Clamp(0.5 - outside, 0, 1), inner = Math.Clamp(0.5 - outside - line, 0, 1);
+                ref uint pixel = ref _panel[y * _width + x];
+                pixel = Blend(pixel, color, (uint)Math.Round(covered * opacity));
+                pixel = Blend(pixel, border, (uint)Math.Round((covered - inner) * BorderOpacity));
+            }
+        return _panel;
+    }
+
+    /// <summary>A round dot in the empty space right of the last item.</summary>
+    /// <param name="further">How much further from the corner, so that it does not touch the line around a floating strip.</param>
+    private void DrawNews(uint color, double further)
+    {
+        double radius = 2.5 * _scale, centerX = _width - radius - _scale - further, centerY = radius + 4 * _scale + further;
         for (int y = 0; y < Math.Min(_height, centerY + radius + 1); y++)
             for (int x = Math.Max(0, (int)(centerX - radius - 1)); x < _width; x++)
             {
@@ -179,16 +223,18 @@ internal sealed unsafe class StripRenderer : IDisposable
                 Blend(y * _width + x, color, opacity);
     }
 
+    private void Blend(int index, uint rgb, uint opacity) => _canvas[index] = Blend(_canvas[index], rgb, opacity);
+
     /// <summary>Draws one pixel over what is already there. The canvas holds premultiplied colors.</summary>
-    private void Blend(int index, uint rgb, uint opacity)
+    private static uint Blend(uint below, uint rgb, uint opacity)
     {
-        if (opacity == 0) return;
-        uint below = _canvas[index], keep = 255 - opacity;
+        if (opacity == 0) return below;
+        uint keep = 255 - opacity;
         uint alpha = opacity + (below >> 24) * keep / 255;
         uint red = ((rgb >> 16 & 0xFF) * opacity + (below >> 16 & 0xFF) * keep) / 255;
         uint green = ((rgb >> 8 & 0xFF) * opacity + (below >> 8 & 0xFF) * keep) / 255;
         uint blue = ((rgb & 0xFF) * opacity + (below & 0xFF) * keep) / 255;
-        _canvas[index] = alpha << 24 | red << 16 | green << 8 | blue;
+        return alpha << 24 | red << 16 | green << 8 | blue;
     }
 
     private static string TextFor(TextRole role, StripItem item, Snapshot snapshot) => role switch

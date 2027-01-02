@@ -7,6 +7,7 @@ internal record struct Rect(int Left, int Top, int Right, int Bottom)
 {
     public readonly int Width => Right - Left;
     public readonly int Height => Bottom - Top;
+    public readonly bool Contains(Point point) => point.X >= Left && point.X < Right && point.Y >= Top && point.Y < Bottom;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -42,6 +43,22 @@ internal struct MonitorInfo
     public int Size;
     public Rect Monitor, Work;
     public uint Flags;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct MonitorInfoEx
+{
+    public MonitorInfo Info;
+    public fixed char Device[32];
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct DisplayDevice
+{
+    public int Size;
+    public fixed char Name[32], Text[128];
+    public uint Flags;
+    public fixed char Id[128], Key[128];
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -156,12 +173,12 @@ internal struct ProcessInfo
 internal static unsafe partial class Native
 {
     public const uint WM_DESTROY = 0x2, WM_CLOSE = 0x10, WM_SETTINGCHANGE = 0x1A, WM_MOUSEACTIVATE = 0x21,
-        WM_DISPLAYCHANGE = 0x7E, WM_INITDIALOG = 0x110, WM_COMMAND = 0x111, WM_TIMER = 0x113, WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201, WM_LBUTTONUP = 0x202, WM_RBUTTONUP = 0x205, WM_POWERBROADCAST = 0x218, WM_APP = 0x8000;
+        WM_DISPLAYCHANGE = 0x7E, WM_INITDIALOG = 0x110, WM_COMMAND = 0x111, WM_TIMER = 0x113, WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201, WM_LBUTTONUP = 0x202, WM_RBUTTONUP = 0x205, WM_CAPTURECHANGED = 0x215, WM_POWERBROADCAST = 0x218, WM_APP = 0x8000;
     public const int PBT_APMRESUMEAUTOMATIC = 0x12, MA_NOACTIVATE = 3;
     public const uint WS_POPUP = 0x80000000, WS_EX_TOPMOST = 0x8, WS_EX_TOOLWINDOW = 0x80, WS_EX_LAYERED = 0x80000, WS_EX_NOACTIVATE = 0x8000000;
     public const uint WS_CAPTION = 0xC00000;
     public const int GWL_STYLE = -16, SW_HIDE = 0, SW_SHOWNOACTIVATE = 4;
-    public const uint GW_HWNDPREV = 3, SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOACTIVATE = 0x10;
+    public const uint GW_HWNDPREV = 3, DWMWA_CLOAKED = 14, SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOACTIVATE = 0x10;
     public const nint HWND_TOPMOST = -1;
     public const uint ULW_ALPHA = 2;
     public const uint MF_STRING = 0, MF_GRAYED = 0x1, MF_CHECKED = 0x8, MF_POPUP = 0x10, MF_SEPARATOR = 0x800, MFT_RADIOCHECK = 0x200, MF_BYPOSITION = 0x400;
@@ -225,6 +242,26 @@ internal static unsafe partial class Native
     [LibraryImport("user32")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool GetMonitorInfoW(nint monitor, ref MonitorInfo info);
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetMonitorInfoW(nint monitor, MonitorInfoEx* info);
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool EnumDisplayMonitors(nint dc, nint clip, delegate* unmanaged<nint, nint, Rect*, nint*, int> callback, nint* parameter);
+    [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool EnumDisplayDevicesW(string device, uint index, DisplayDevice* found, uint flags);
+    /// <summary>Zero when it succeeds.</summary>
+    [LibraryImport("dwmapi")]
+    public static partial int DwmGetWindowAttribute(nint hwnd, uint attribute, int* value, int size);
+    /// <summary>Zero when it succeeds.</summary>
+    [LibraryImport("shcore")]
+    public static partial int GetDpiForMonitor(nint monitor, int type, out uint dpiX, out uint dpiY);
+    [LibraryImport("user32")]
+    public static partial nint SetCapture(nint hwnd);
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool ReleaseCapture();
     [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)]
     public static partial uint RegisterWindowMessageW(string name);
     [LibraryImport("user32")]

@@ -21,6 +21,9 @@ public sealed class AppSettings
     public ColorTheme Theme { get; set; } = ColorTheme.Aurora;
     public GraphStyle Graph { get; set; } = GraphStyle.AreaLine;
     public StripWidth Width { get; set; } = StripWidth.Normal;
+    public StripPlacement Placement { get; set; } = StripPlacement.Taskbar;
+    /// <summary>Where the strip floats. Kept also while it is on the taskbar.</summary>
+    public FloatingSpot Spot { get; set; } = FloatingSpot.Default;
     public const int MaxAdded = 8;
 
     private readonly List<StripEntry> _entries = Enum.GetValues<MetricKind>().Select(StripEntry.For).ToList();
@@ -105,6 +108,8 @@ public sealed class AppSettings
                 case "colors": settings.Theme = ParseName(value, settings.Theme, Name); break;
                 case "graph": settings.Graph = ParseName(value, settings.Graph, Name); break;
                 case "width": settings.Width = ParseName(value, settings.Width, Name); break;
+                case "place": settings.Placement = ParseName(value, settings.Placement, Name); break;
+                case "position": settings.Spot = ParseSpot(value) ?? settings.Spot; break;
                 case "temperatures": settings.ShowTemperatures = ParseBool(value, settings.ShowTemperatures); break;
                 case "admintemperatures": settings.AdminTemperatures = ParseBool(value, settings.AdminTemperatures); break;
                 case "updates": settings.CheckForUpdates = ParseBool(value, settings.CheckForUpdates); break;
@@ -127,6 +132,8 @@ public sealed class AppSettings
         .Append("colors=").Append(Name(Theme)).Append('\n')
         .Append("graph=").Append(Name(Graph)).Append('\n')
         .Append("width=").Append(Name(Width)).Append('\n')
+        .Append("place=").Append(Name(Placement)).Append('\n')
+        .Append("position=").Append(Format(Spot)).Append('\n')
         .Append("temperatures=").Append(Format(ShowTemperatures)).Append('\n')
         .Append("admintemperatures=").Append(Format(AdminTemperatures)).Append('\n')
         .Append("refresh=").Append(ValueText.Number(RefreshSeconds)).Append('\n')
@@ -187,6 +194,28 @@ public sealed class AppSettings
         StripWidth.Wide => "wide",
         _ => "normal",
     };
+
+    private static string Name(StripPlacement placement) => placement switch
+    {
+        StripPlacement.Horizontal => "horizontal",
+        StripPlacement.Vertical => "vertical",
+        _ => "taskbar",
+    };
+
+    // The name of the screen is the last part, because it may contain anything.
+    private static string Format(FloatingSpot spot) =>
+        $"{(spot.Horizontal.Far ? "right" : "left")};{ValueText.Number(spot.Horizontal.Distance)};{(spot.Vertical.Far ? "bottom" : "top")};{ValueText.Number(spot.Vertical.Distance)};{spot.Screen}";
+
+    private static FloatingSpot? ParseSpot(string value)
+    {
+        var parts = value.Split(';', 5);
+        return parts.Length == 5 && ParseEdge(parts[0], parts[1], "left", "right") is { } horizontal && ParseEdge(parts[2], parts[3], "top", "bottom") is { } vertical
+            ? new(parts[4], horizontal, vertical)
+            : null;
+    }
+
+    private static ScreenEdge? ParseEdge(string edge, string distance, string near, string far) =>
+        (edge == near || edge == far) && ParseNumber(distance) is >= 0 and <= ScreenEdge.MaxDistance and var number ? new(edge == far, number) : null;
 
     private static T ParseName<T>(string value, T fallback, Func<T, string> name) where T : struct, Enum
     {

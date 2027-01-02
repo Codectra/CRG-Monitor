@@ -121,6 +121,47 @@ internal sealed unsafe partial class FakeTaskbar : IDisposable
     private static partial bool MoveWindow(nint hwnd, int x, int y, int width, int height, [MarshalAs(UnmanagedType.Bool)] bool repaint);
 }
 
+/// <summary>Pretend screens far outside of the real ones, so that a floating strip is never seen during the tests.</summary>
+internal sealed class FakeScreens
+{
+    public static readonly Screen Main = new(0, "", new(-20000, -20000, -18080, -18920), new(-20000, -20000, -18080, -18968), 96);
+    /// <summary>Right of the main one, with a scaling of 150 % and no taskbar.</summary>
+    public static readonly Screen Second = new(0, @"\\.\DISPLAY9", new(-18080, -20000, -15520, -18560), new(-18080, -20000, -15520, -18560), 144);
+
+    /// <summary>Changing it is like plugging a screen in or out.</summary>
+    public volatile Screen[] All = [Main, Second];
+}
+
+/// <summary>A window of another program on a pretend screen. It has to be closed by the thread that opened it.</summary>
+internal sealed unsafe partial class OtherWindow : IDisposable
+{
+    private const int Cloak = 13;
+
+    public OtherWindow(Rect place)
+    {
+        Handle = Native.CreateWindowExW(Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE, "Static", "", Native.WS_POPUP, place.Left, place.Top, place.Width, place.Height, 0, 0, Native.GetModuleHandleW(0), 0);
+        Assert.NotEqual(0, Handle);
+        Native.ShowWindow(Handle, Native.SW_SHOWNOACTIVATE);
+    }
+
+    public nint Handle { get; }
+
+    public void PutBehind(OtherWindow other) =>
+        Assert.True(Native.SetWindowPos(Handle, other.Handle, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE));
+
+    /// <summary>What Windows does with the windows of another virtual desktop. They stay visible, only nobody sees them.</summary>
+    public void MoveToAnotherDesktop(bool away)
+    {
+        int value = away ? 1 : 0;
+        Assert.Equal(0, DwmSetWindowAttribute(Handle, Cloak, &value, sizeof(int)));
+    }
+
+    public void Dispose() => Native.DestroyWindow(Handle);
+
+    [LibraryImport("dwmapi")]
+    private static partial int DwmSetWindowAttribute(nint hwnd, int attribute, int* value, int size);
+}
+
 /// <summary>The whole strip running on a thread of its own.</summary>
 internal sealed unsafe partial class RunningStrip : IDisposable
 {
@@ -129,8 +170,10 @@ internal sealed unsafe partial class RunningStrip : IDisposable
     private readonly uint _threadId;
 
     /// <param name="updater">Without it the strip never looks for a new version.</param>
-    public RunningStrip(AppSettings settings, Updater? updater = null)
+    /// <param name="activeWindow">The window the user works with, by default the real one.</param>
+    public RunningStrip(AppSettings settings, Updater? updater = null, FakeScreens? screens = null, Func<nint>? activeWindow = null)
     {
+        screens ??= new();
         // Without the number of the thread Windows would also search the windows of other programs.
         uint threadId = 0;
         using var started = new ManualResetEventSlim();
@@ -138,7 +181,7 @@ internal sealed unsafe partial class RunningStrip : IDisposable
         {
             threadId = Native.GetCurrentThreadId();
             started.Set();
-            try { StripWindow.Run(settings, updater ?? new(_ => 0, () => null, Native.GetTickCount64()), FakeTaskbar.ClassName); }
+            try { StripWindow.Run(settings, updater ?? new(_ => 0, () => null, Native.GetTickCount64()), FakeTaskbar.ClassName, () => screens.All, activeWindow); }
             catch (Exception e) { _failure = e; }
         }) { IsBackground = true };
         _thread.Start();
@@ -162,12 +205,30 @@ internal sealed unsafe partial class RunningStrip : IDisposable
 
     public void Post(uint message, nint wParam = 0) => Native.PostMessageW(Controller, message, wParam, 0);
 
-    /// <summary>Waits until the strip has answered everything that was posted before.</summary>
-    public void Settle()
+    /// <summary>Sends a message and waits until the strip has handled it. After Post nobody knows when that is.</summary>
+    public void Tell(uint message, nint wParam = 0)
     {
-        bool answered = SendMessageTimeoutW(Controller, 0, 0, 0, 0, 5000, out _) != 0;
+        bool answered = SendMessageTimeoutW(Controller, message, wParam, 0, 0, 5000, out _) != 0;
         Assert.True(answered, _failure?.ToString() ?? "The strip does not answer.");
     }
+
+    /// <summary>Lets the strip look around now.</summary>
+    public void Look() => Tell(Native.WM_TIMER);
+
+    /// <summary>What the left mouse button does, with places on the screen. Every call waits until the strip has handled it.</summary>
+    public void Press(Point at) => Mouse(Native.WM_LBUTTONDOWN, at, 1);
+
+    public void MoveTo(Point at) => Mouse(Native.WM_MOUSEMOVE, at, 1);
+
+    public void Release(Point at) => Mouse(Native.WM_LBUTTONUP, at, 0);
+
+    private void Mouse(uint message, Point at, nint buttons)
+    {
+        var place = Place; // Windows tells the position from the corner of the window.
+        nint position = (at.Y - place.Top) << 16 | (at.X - place.Left) & 0xFFFF;
+        Assert.NotEqual(0, SendMessageTimeoutW(Window, message, buttons, position, 0, 5000, out _));
+    }
+
 
     public void Close()
     {

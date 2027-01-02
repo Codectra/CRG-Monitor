@@ -50,6 +50,31 @@ public partial class OnScreenTests
     }
 
     [ServerFact]
+    public void The_menu_takes_the_strip_off_the_taskbar()
+    {
+        const int down = 0x28;
+        using var taskbar = new FakeTaskbar();
+        var settings = new AppSettings();
+        using var strip = new RunningStrip(settings);
+        OpenMenu(strip);
+        nint menu = RunningStrip.Send(strip.Find(MenuClass), GetMenu);
+        int rows = GetMenuItemCount(menu);
+        int row = Enumerable.Range(0, rows).Single(i => GetSubMenu(menu, i) is not 0 and var choices && GetMenuItemID(choices, 0) == MenuCommand.Placement);
+        nint placements = GetSubMenu(menu, row);
+        Choose(strip, fromBottom: rows - 1 - row); // opens the choices
+        bool IsHighlighted() => (GetMenuState(placements, (int)StripPlacement.Vertical, Native.MF_BYPOSITION) & Highlighted) != 0;
+        RunningStrip.WaitUntil(() =>
+        {
+            if (!IsHighlighted()) Press(strip, down);
+            Thread.Sleep(100);
+            return IsHighlighted();
+        });
+        Press(strip, Enter);
+        RunningStrip.WaitUntil(() => settings.Placement == StripPlacement.Vertical);
+        RunningStrip.WaitUntil(() => strip.IsVisible && strip.Place.Bottom == FakeScreens.Main.Work.Bottom - ScreenEdge.Margin && strip.Place.Height > strip.Place.Width);
+    }
+
+    [ServerFact]
     public void The_details_of_the_pc_can_be_copied()
     {
         using var taskbar = new FakeTaskbar();
@@ -248,6 +273,10 @@ public partial class OnScreenTests
 
     [LibraryImport("user32")]
     private static partial int GetMenuItemCount(nint menu);
+    [LibraryImport("user32")]
+    private static partial nint GetSubMenu(nint menu, int position);
+    [LibraryImport("user32")]
+    private static partial int GetMenuItemID(nint menu, int position);
     [LibraryImport("user32")]
     private static partial uint GetMenuState(nint menu, int item, uint flags);
     [LibraryImport("user32")]

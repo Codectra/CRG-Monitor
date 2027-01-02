@@ -38,6 +38,11 @@ public class MenuCommandTests
             Assert.True(Apply(settings, MenuCommand.Width + index));
             Assert.Equal(width, settings.Width);
         }
+        foreach (var (index, placement) in Enum.GetValues<StripPlacement>().Index())
+        {
+            Assert.True(Apply(settings, MenuCommand.Placement + index));
+            Assert.Equal(placement, settings.Placement);
+        }
         foreach (var (index, language) in Enum.GetValues<Language>().Index())
         {
             Assert.True(Apply(settings, MenuCommand.Language + index));
@@ -72,6 +77,7 @@ public class MenuCommandTests
         used.UnionWith(Enumerable.Range(MenuCommand.Graph, Enum.GetValues<GraphStyle>().Length));
         used.UnionWith(Enumerable.Range(MenuCommand.Width, Enum.GetValues<StripWidth>().Length));
         used.UnionWith(Enumerable.Range(MenuCommand.Language, Enum.GetValues<Language>().Length));
+        used.UnionWith(Enumerable.Range(MenuCommand.Placement, Enum.GetValues<StripPlacement>().Length));
         for (int command = 0; command < MenuCommand.Entry(0, 0); command++)
         {
             if (used.Contains(command)) continue;

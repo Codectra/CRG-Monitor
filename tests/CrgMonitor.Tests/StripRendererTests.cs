@@ -83,6 +83,99 @@ public unsafe class StripRendererTests
         Assert.All(marked, pixel => Assert.True((pixel >> 16 & 0xFF) <= pixel >> 24 && (pixel >> 8 & 0xFF) <= pixel >> 24 && (pixel & 0xFF) <= pixel >> 24));
     }
 
+    public static TheoryData<StripPlacement, StripStyle, uint, bool> EveryFloatingLook()
+    {
+        var all = new TheoryData<StripPlacement, StripStyle, uint, bool>();
+        foreach (var placement in (StripPlacement[])[StripPlacement.Horizontal, StripPlacement.Vertical])
+            foreach (var style in Enum.GetValues<StripStyle>())
+                foreach (uint dpi in (uint[])[96, 120, 144, 192])
+                    foreach (bool light in (bool[])[false, true]) all.Add(placement, style, dpi, light);
+        return all;
+    }
+
+    [Theory]
+    [MemberData(nameof(EveryFloatingLook))]
+    public void A_floating_strip_is_drawn_on_a_panel_with_round_corners(StripPlacement placement, StripStyle style, uint dpi, bool light)
+    {
+        using var renderer = new StripRenderer();
+        var settings = Settings(style);
+        settings.Placement = placement;
+        var size = Draw(renderer, settings, Values, height: 1032, dpi, light);
+        Assert.Equal(placement == StripPlacement.Vertical, size.Height > size.Width);
+        var pixels = Pixels(renderer, size);
+        var (color, opacity) = StripColors.Panel(light);
+        uint shade = (color & 0xFF) * opacity / 255, panel = opacity << 24 | shade << 16 | shade << 8 | shade;
+        Assert.True(pixels.Count(pixel => pixel == panel) > pixels.Length / 4, "The panel is not under the strip.");
+        int right = size.Width - 1, bottom = size.Height - 1;
+        Assert.All([(0, 0), (right, 0), (0, bottom), (right, bottom)], corner => Assert.Equal(0u, pixels[corner.Item2 * size.Width + corner.Item1]));
+        for (int y = 0; y < size.Height; y++)
+            for (int x = 0; x < size.Width; x++)
+            {
+                uint pixel = pixels[y * size.Width + x], alpha = pixel >> 24;
+                Assert.True((pixel >> 16 & 0xFF) <= alpha && (pixel >> 8 & 0xFF) <= alpha && (pixel & 0xFF) <= alpha, $"{pixel:X8}");
+                int radius = (int)(8 * dpi / 96);
+                bool corner = Math.Min(x, right - x) < radius && Math.Min(y, bottom - y) < radius;
+                Assert.True(corner || alpha >= opacity, $"{x}, {y} is {pixel:X8}"); // also for the mouse
+                Assert.True(pixels[y * size.Width + right - x] >> 24 == alpha || !corner, "The corners are not the same.");
+            }
+    }
+
+    [Theory]
+    [MemberData(nameof(EveryFloatingLook))]
+    public void A_new_version_adds_its_dot_also_to_a_floating_strip(StripPlacement placement, StripStyle style, uint dpi, bool light)
+    {
+        using var renderer = new StripRenderer();
+        var settings = Settings(style);
+        settings.Placement = placement;
+        var size = Draw(renderer, settings, Values, height: 1032, dpi, light);
+        var usual = Pixels(renderer, size);
+        Assert.Equal(size, renderer.Draw(settings, Values, Wave, 1032, 7680, dpi, light, news: true));
+        var marked = Pixels(renderer, size);
+        var changed = Enumerable.Range(0, usual.Length).Where(i => usual[i] != marked[i]).ToArray();
+        Assert.Contains(changed, i => marked[i] == (0xFF000000 | StripColors.News(light)));
+        var (color, opacity) = StripColors.Panel(light);
+        uint shade = (color & 0xFF) * opacity / 255;
+        Assert.All(changed, i => Assert.Equal(opacity << 24 | shade << 16 | shade << 8 | shade, usual[i])); // only the panel was there
+    }
+
+    [Theory]
+    [InlineData(300)]
+    [InlineData(500)]
+    public void A_vertical_strip_with_many_items_shrinks_to_the_height_of_the_screen(int height)
+    {
+        var settings = new AppSettings { Placement = StripPlacement.Vertical, Style = StripStyle.Overlay };
+        for (int i = 1; i <= AppSettings.MaxAdded; i++) settings.Add(SensorId.Board(i), "");
+        using var renderer = new StripRenderer();
+        Assert.True(Draw(renderer, settings, Values, height: 5000).Height > 700);
+        Assert.InRange(Draw(renderer, settings, Values, height).Height, height * 0.85, height);
+    }
+
+    [Theory]
+    [InlineData(900)]
+    [InlineData(600)]
+    public void A_horizontal_strip_with_many_items_shrinks_to_the_width_of_the_screen(int width)
+    {
+        var settings = new AppSettings { Placement = StripPlacement.Horizontal };
+        for (int i = 1; i <= AppSettings.MaxAdded; i++) settings.Add(SensorId.Board(i), "Long name");
+        using var renderer = new StripRenderer();
+        Assert.InRange(renderer.Draw(settings, Values, Wave, 2000, width, 144, lightTheme: false).Width, width * 0.7, width);
+    }
+
+    [Fact]
+    public void A_floating_strip_with_everything_hidden_is_a_dot_on_a_panel()
+    {
+        foreach (var placement in (StripPlacement[])[StripPlacement.Horizontal, StripPlacement.Vertical])
+        {
+            var settings = new AppSettings { Placement = placement };
+            foreach (var entry in settings.Entries.ToArray()) settings.Update(entry with { Visible = false });
+            using var renderer = new StripRenderer();
+            var size = Draw(renderer, settings, Values);
+            Assert.InRange(size.Width, 16, 48);
+            Assert.InRange(size.Height, 16, 48);
+            Assert.True(Pixels(renderer, size).Distinct().Count() > 2);
+        }
+    }
+
     [Theory]
     [InlineData(GraphStyle.Area)]
     [InlineData(GraphStyle.Line)]

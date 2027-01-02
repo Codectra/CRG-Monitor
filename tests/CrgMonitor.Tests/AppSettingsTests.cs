@@ -173,6 +173,30 @@ public class AppSettingsTests
         }
     }
 
+    [Fact]
+    public void The_place_survives_a_round_trip()
+    {
+        foreach (var placement in Enum.GetValues<StripPlacement>())
+            Assert.Equal(placement, AppSettings.Parse(new AppSettings { Placement = placement }.Serialize()).Placement);
+        foreach (var spot in new FloatingSpot[] { FloatingSpot.Default, new("", new(false, 8), new(true, 250)), new(@"\\?\DISPLAY#ABC1234#5&1a2b3c4d&0&UID256#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}", new(true, 0), new(false, 1200)), new("a;b=c", new(true, 1), new(true, 2)) })
+            Assert.Equal(spot, AppSettings.Parse(new AppSettings { Spot = spot }.Serialize()).Spot);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("place=3\nposition=")]
+    [InlineData("place=floating\nposition=right;8")]
+    [InlineData("position=up;8;bottom;8;")]
+    [InlineData("position=right;8;left;8;")]
+    [InlineData("position=right;-8;bottom;8;")]
+    [InlineData("position=right;8;bottom;99999999999;")]
+    public void Without_a_readable_place_the_strip_is_on_the_taskbar_and_would_float_above_the_clock(string text)
+    {
+        var s = AppSettings.Parse(text);
+        Assert.Equal(StripPlacement.Taskbar, s.Placement);
+        Assert.Equal(FloatingSpot.Default, s.Spot);
+    }
+
     private static readonly SensorReading[] WithDisks = [new("temp:cpu", 50), new("board:1", 30), new("disk:Windows", 40), new("disk:Games", 35)];
 
     [Fact]

@@ -20,6 +20,12 @@ public static class StripColors
     /// <summary>The dot of a new version. Red would look like a problem.</summary>
     public static uint News(bool lightTheme) => lightTheme ? 0xB85C00u : 0xFFB23Eu;
 
+    /// <summary>
+    /// What is under a floating strip. Over black or white it must not get closer to the texts than the taskbar is,
+    /// so the light one lets less through: dark colors on a light background have less to spare.
+    /// </summary>
+    public static (uint Color, uint Opacity) Panel(bool lightTheme) => lightTheme ? (0xFAFAFAu, 243u) : (0x101010u, 224u);
+
     public const int AccentCount = 4;
 
     /// <summary>The built-in metrics have the first three accents, an added temperature has the one it was given.</summary>

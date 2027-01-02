@@ -63,10 +63,32 @@ public class StripColorsTests
         Assert.InRange(between >> 8 & 0xFF, 0x65u, 0xD7u);
     }
 
-    /// <summary>Contrast ratio from WCAG. Normal text needs at least 4.5.</summary>
-    private static double Contrast(uint color, bool light)
+    /// <summary>Anything can be behind a floating strip, in the worst case something black or white.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void On_the_panel_every_text_is_readable_over_anything(bool light)
     {
-        double a = Luminance(color), b = Luminance(light ? LightTaskbar : DarkTaskbar);
+        var (panel, opacity) = StripColors.Panel(light);
+        Assert.InRange(opacity, 200u, 254u); // a bit of the background is visible
+        var texts = new List<uint> { StripColors.Text(light), StripColors.Dimmed(light) };
+        foreach (var theme in Enum.GetValues<ColorTheme>()) texts.AddRange(Enumerable.Range(0, StripColors.AccentCount).Select(index => StripColors.Accent(theme, index, light)));
+        for (double celsius = 1; celsius <= 125; celsius += 0.5) texts.Add(StripColors.Temperature((70, 80), celsius, light));
+        foreach (uint behind in (uint[])[0, 255])
+        {
+            uint gray = ((panel & 0xFF) * opacity + behind * (255 - opacity)) / 255, background = gray << 16 | gray << 8 | gray;
+            Assert.All(texts, text => Assert.True(Contrast(text, background) >= 4.5, $"{text:X6} on {background:X6}: {Contrast(text, background):F2}"));
+            Assert.True(Contrast(StripColors.News(light), background) >= 3); // enough for a dot
+        }
+        Assert.Equal(panel & 0xFF, panel >> 16);
+    }
+
+    private static double Contrast(uint color, bool light) => Contrast(color, light ? LightTaskbar : DarkTaskbar);
+
+    /// <summary>Contrast ratio from WCAG. Normal text needs at least 4.5.</summary>
+    private static double Contrast(uint color, uint background)
+    {
+        double a = Luminance(color), b = Luminance(background);
         return (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
     }
 
