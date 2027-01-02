@@ -333,11 +333,27 @@ public partial class StripMenuTests
             foreach (int command in Enumerable.Range(0, MenuCommand.Placement).Where(MenuCommand.IsAppearance).SelectMany(command => (int[])[command, MenuCommand.Style]))
             {
                 MenuCommand.Apply(settings, command, Sensors, (_, _) => null, out _);
-                StripMenu.Refresh(menu, settings, marks, side);
+                StripMenu.Refresh(menu, settings, side);
                 Assert.Equal(Describe(Read(settings, side: side)), Describe(ReadItems(menu)));
             }
             return 0;
         }, side: side);
+    }
+
+    /// <summary>The strip adds a disk by itself as soon as it finds one.</summary>
+    [Fact]
+    public void An_item_added_while_the_menu_is_open_takes_no_other_row()
+    {
+        var settings = new AppSettings();
+        var rows = WithMenu(settings, Sensors, (menu, _) =>
+        {
+            settings.Add("disk:R&D disk", "R&D");
+            settings.Style = StripStyle.Columns;
+            StripMenu.Refresh(menu, settings, side: false);
+            return ReadItems(menu);
+        });
+        Assert.Equal(["CPU", "GPU", "RAM", "Add temperature"], rows.Take(4).Select(row => row.Text));
+        Assert.All(rows.Take(3), row => Assert.False(row.Children.Single(choice => choice.Text == "Graph").Enabled));
     }
 
     [Fact]

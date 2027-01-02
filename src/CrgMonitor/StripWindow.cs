@@ -393,7 +393,7 @@ internal sealed unsafe class StripWindow
     {
         if (_strip == 0 || !_visible) return;
         var settings = Shown();
-        var (placement, space, dpi, tray, buttons, spot) = _place;
+        var (placement, space, dpi, tray, buttons, _) = _place;
         Size Draw(int free) => _renderer.Draw(settings, _snapshot, HistoryOf, space.Height, space.Width, dpi, _lightTheme, news: _updater.Available is not null, free);
         Size size;
         Point position;
@@ -410,10 +410,17 @@ internal sealed unsafe class StripWindow
         else
         {
             size = Draw(int.MaxValue);
-            position = new(spot.Horizontal.Place(size.Width, space.Left, space.Right, dpi / 96.0), spot.Vertical.Place(size.Height, space.Top, space.Bottom, dpi / 96.0));
+            position = CornerOf(size);
         }
         Native.UpdateLayeredWindow(_strip, 0, position, size, _renderer.Dc, default, 0, new BlendFunction(0, 0, 255, 1), Native.ULW_ALPHA);
         Native.ShowWindow(_strip, Native.SW_SHOWNOACTIVATE);
+    }
+
+    /// <summary>The place of a floating strip. It stays as far from the closer edges of the screen with any size.</summary>
+    private Point CornerOf(Size size)
+    {
+        var (_, space, dpi, _, _, spot) = _place;
+        return new(spot.Horizontal.Place(size.Width, space.Left, space.Right, dpi / 96.0), spot.Vertical.Place(size.Height, space.Top, space.Bottom, dpi / 96.0));
     }
 
     /// <summary>True when the active window covers the whole monitor with the taskbar and is not part of Windows itself.</summary>
@@ -505,16 +512,18 @@ internal sealed unsafe class StripWindow
             });
             var choices = new MenuChoices(menu, choice =>
             {
-                Try(0); // A tap does not always highlight the item first.
+                _tried = 0; // Also when something else is highlighted, for example after a tap. Drawing it now would flash the old look.
                 Execute(choice, sensors);
-                StripMenu.Refresh(menu, _settings, marks, side);
+                StripMenu.Refresh(menu, _settings, side);
             });
             using var filter = new MenuFilter(drag.Handle, choices.Handle);
-            // Next to the strip and not over it, so that the user sees the looks on it.
-            var limits = new MenuLimits { Size = sizeof(MenuLimits) };
-            Native.GetWindowRect(_strip, out limits.Exclude);
-            uint direction = limits.Exclude.Width > limits.Exclude.Height ? Native.TPM_VERTICAL : 0;
-            command = Native.TrackPopupMenuEx(menu, Native.TPM_RETURNCMD | Native.TPM_RIGHTBUTTON | Native.TPM_BOTTOMALIGN | direction, cursor.X, cursor.Y, _controller, (nint)(&limits));
+            var limits = new MenuLimits { Size = sizeof(MenuLimits), Exclude = Reach() };
+            // At the strip even when the mouse is already somewhere else.
+            int x = Math.Clamp(cursor.X, limits.Exclude.Left, limits.Exclude.Right), y = Math.Clamp(cursor.Y, limits.Exclude.Top, limits.Exclude.Bottom);
+            // Above or below the strip, because Windows opens the submenus to the right, and from the left side they would cover it.
+            // Only a strip on a taskbar at the side of the screen has its menu beside it.
+            bool beside = _place.Placement.IsOnTaskbar() && StripRenderer.IsAtSide(_place.Space.Height, _place.Space.Width);
+            command = Native.TrackPopupMenuEx(menu, Native.TPM_RETURNCMD | Native.TPM_RIGHTBUTTON | Native.TPM_BOTTOMALIGN | (beside ? 0 : Native.TPM_VERTICAL), x, y, _controller, (nint)(&limits));
         }
         finally
         {
@@ -524,6 +533,18 @@ internal sealed unsafe class StripWindow
         if (dragged) SettingsStore.Save(_settings);
         if (command != 0) Execute(command, sensors);
     }
+
+    /// <summary>The place that the menu leaves free, so that the user sees the looks on the strip. It is enough for every look, a larger one could get under the menu.</summary>
+    private Rect Reach()
+    {
+        var (placement, space, dpi, _, _, _) = _place;
+        // On the taskbar only the length changes, and the menu is beside it.
+        if (placement.IsOnTaskbar()) return Native.GetWindowRect(_strip, out var place) ? place : default;
+        var size = _renderer.Largest(_settings, space.Height, space.Width, dpi);
+        var corner = CornerOf(size);
+        return new(corner.X, corner.Y, corner.X + size.Width, corner.Y + size.Height);
+    }
+
 
     /// <summary>Asks for a name. Null when the user cancels.</summary>
     private string? AskName(string sensor, string name)

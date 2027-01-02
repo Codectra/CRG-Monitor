@@ -3,6 +3,30 @@ using CrgMonitor;
 public unsafe class StripRendererTests
 {
     private static readonly Snapshot Values = new(37, 82, 45, [new("temp:cpu", 61), new("temp:gpu", 92), new("temp:ram", 44), new("disk:A", 50)]);
+
+    /// <summary>The menu leaves this place free, so no look may be larger.</summary>
+    [Theory]
+    [InlineData(StripPlacement.Horizontal, 96)]
+    [InlineData(StripPlacement.Vertical, 144)]
+    public void The_largest_look_is_as_large_as_it_says(StripPlacement placement, uint dpi)
+    {
+        using var renderer = new StripRenderer();
+        var settings = new AppSettings { Placement = placement, Style = StripStyle.Columns };
+        string before = settings.Serialize();
+        Size Draw() => renderer.Draw(settings, Values, _ => new(10), 1040, 1920, dpi, lightTheme: false);
+        Draw(); // now it knows that the RAM has a temperature
+        var largest = renderer.Largest(settings, 1040, 1920, dpi);
+        Assert.Equal(before, settings.Serialize());
+        var sizes = new List<Size>();
+        foreach (var style in Enum.GetValues<StripStyle>())
+            foreach (var width in Enum.GetValues<StripWidth>())
+            {
+                (settings.Style, settings.Width) = (style, width);
+                sizes.Add(Draw());
+            }
+        Assert.Equal(largest, new(sizes.Max(size => size.Width), sizes.Max(size => size.Height)));
+        Assert.True(sizes.Distinct().Count() > 3);
+    }
     private static readonly Snapshot Nothing = new(null, null, null, []);
 
     private static AppSettings Settings(StripStyle style, GraphStyle graph = GraphStyle.AreaLine)

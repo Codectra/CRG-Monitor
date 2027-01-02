@@ -97,14 +97,17 @@ public partial class OnScreenTests
         int graphs = Enumerable.Range(0, Native.GetMenuItemCount(menu)).Single(i => Native.GetSubMenu(menu, i) is not 0 and var choices && Native.GetMenuItemID(choices, 0) == MenuCommand.Graph);
         RunningStrip.WaitUntil(() => settings.Style == StripStyle.Columns && (Native.GetMenuState(menu, graphs, Native.MF_BYPOSITION) & Native.MF_GRAYED) != 0);
 
-        // Nothing is chosen any more, so the last choice stays.
-        Highlight(strip, looks, (int)StripStyle.Line);
+        // Nothing is chosen any more, so the last choice comes back.
+        int chosen = strip.Place.Width;
+        Highlight(strip, looks, (int)StripStyle.Big);
+        RunningStrip.WaitUntil(() => strip.Place.Width != chosen);
         RunningStrip.WaitUntil(() =>
         {
             if (strip.Find(MenuClass) != 0) Press(strip, Escape);
             Thread.Sleep(100);
             return strip.Find(MenuClass) == 0;
         });
+        RunningStrip.WaitUntil(() => strip.Place.Width == chosen);
         Assert.Equal((StripWidth.Narrow, StripStyle.Columns), (settings.Width, settings.Style));
         Assert.Equal(StripStyle.Columns, SettingsStore.Load().Style);
     }
@@ -119,28 +122,39 @@ public partial class OnScreenTests
         Native.PostMessageW(window, Native.WM_LBUTTONUP, 0, at);
     }
 
-    /// <summary>The looks are tried on the strip, so it has to be visible under the mouse that opens the menu.</summary>
+    /// <summary>The looks are tried on the strip, and with some of them it is larger than with the one it had.</summary>
     [ServerTheory]
-    [InlineData(StripPlacement.Horizontal)]
-    [InlineData(StripPlacement.Vertical)]
-    public void The_menu_does_not_cover_the_strip(StripPlacement placement)
+    [InlineData(StripPlacement.Horizontal, 0, false)]
+    [InlineData(StripPlacement.Vertical, 0, false)]
+    [InlineData(StripPlacement.Vertical, 0, true)]
+    [InlineData(StripPlacement.Vertical, 300, true)] // enough room for a submenu on both sides
+    public void Neither_the_menu_nor_its_choices_cover_the_strip(StripPlacement placement, int fromEdge, bool atTop)
     {
         using var taskbar = new FakeTaskbar();
-        var screens = new FakeScreens { All = [.. Screens.All()] };
-        using var strip = new RunningStrip(new() { Placement = placement }, screens: screens);
+        var settings = new AppSettings { Placement = placement, Style = StripStyle.Columns, Width = StripWidth.Wide, DiskOffered = true }; // no disk comes while the menu is open
+        using var strip = new RunningStrip(settings, screens: new() { All = [.. Screens.All()] }, activeWindow: () => 0);
         RunningStrip.WaitUntil(() => strip.IsVisible);
-        // Nobody moves the mouse here, so the strip goes under it.
-        Native.GetCursorPos(out var mouse);
-        var place = strip.Place;
-        var middle = new Point((place.Left + place.Right) / 2, (place.Top + place.Bottom) / 2);
-        strip.Press(middle);
-        strip.MoveTo(new((middle.X + mouse.X) / 2, (middle.Y + mouse.Y) / 2));
-        strip.MoveTo(mouse);
-        strip.Release(mouse);
+        var hand = new Point(strip.Place.Left + 5, strip.Place.Top + 5);
+        var target = new Point(hand.X - fromEdge, atTop ? 5 : hand.Y);
+        strip.Press(hand);
+        strip.MoveTo(new((hand.X + target.X) / 2, (hand.Y + target.Y) / 2));
+        strip.MoveTo(target);
+        strip.Release(target);
+        int before = strip.Place.Height;
+
         OpenMenu(strip);
-        Assert.True(Native.GetWindowRect(strip.Find(MenuClass), out var menu));
-        place = strip.Place;
-        Assert.True(menu.Right <= place.Left || menu.Left >= place.Right || menu.Bottom <= place.Top || menu.Top >= place.Bottom, $"The menu {menu} covers the strip {place}, the mouse is at {mouse}.");
+        nint menu = MainMenu(strip), looks = OpenChoices(strip, MenuCommand.Style);
+        Highlight(strip, looks, (int)StripStyle.Overlay); // the highest one
+        RunningStrip.WaitUntil(() => strip.Place.Height > before);
+        var place = strip.Place;
+        foreach (nint shown in (nint[])[menu, looks])
+            for (int item = 0; item < Native.GetMenuItemCount(shown); item++)
+            {
+                Rect row = default;
+                RunningStrip.WaitUntil(() => Native.GetMenuItemRect(0, shown, item, out row)); // it can still be opening
+                Assert.True(row.Right <= place.Left || row.Left >= place.Right || row.Bottom <= place.Top || row.Top >= place.Bottom, $"Row {item} {row} covers the strip {place}.");
+            }
+        Press(strip, Escape);
         Press(strip, Escape);
         RunningStrip.WaitUntil(() => strip.Find(MenuClass) == 0);
     }
