@@ -79,7 +79,7 @@ internal sealed unsafe class StripWindow
         _taskbarReader = new(taskbarClass, () => Native.PostMessageW(_controller, ButtonsMoved, 0, 0));
         Native.SetTimer(_controller, 1, PlacementIntervalMs, 0);
         Native.PostMessageW(_controller, Native.WM_TIMER, 1, 0); // The first one right away.
-        _sampler = new(settings.RefreshSeconds * 1000, snapshot =>
+        _sampler = new(settings.RefreshMs, snapshot =>
         {
             _pending = snapshot;
             Native.PostMessageW(_controller, SampleReady, 0, 0);
@@ -194,7 +194,7 @@ internal sealed unsafe class StripWindow
     /// <summary>A driver that never answers stops the measuring. Then no value is better than an old one.</summary>
     private void HideOldValues()
     {
-        if (_snapshot == Nothing || !IsTooOld(Environment.TickCount64 - _shownAt, _settings.RefreshSeconds)) return;
+        if (_snapshot == Nothing || !IsTooOld(Environment.TickCount64 - _shownAt, _settings.RefreshMs)) return;
         _snapshot = Nothing;
         Redraw();
     }
@@ -211,7 +211,7 @@ internal sealed unsafe class StripWindow
         if (_updater.Tick(Native.GetTickCount64(), _settings.CheckForUpdates)) Redraw();
     }
 
-    internal static bool IsTooOld(long ageMs, int refreshSeconds) => ageMs > refreshSeconds * 1000 + 5000;
+    internal static bool IsTooOld(long ageMs, int refreshMs) => ageMs > refreshMs + 5000;
 
     private History HistoryOf(StripEntry entry)
     {
@@ -609,7 +609,7 @@ internal sealed unsafe class StripWindow
         }
         if (!MenuCommand.Apply(_settings, command, sensors, AskName, out string? outdated)) return;
         if (outdated is not null) _histories.Remove(outdated);
-        _sampler.IntervalMs = _settings.RefreshSeconds * 1000;
+        _sampler.IntervalMs = _settings.RefreshMs;
         SettingsStore.Save(_settings);
         UpdatePlacement(); // The strip could have left the taskbar, or come back to it.
         LookForUpdates();

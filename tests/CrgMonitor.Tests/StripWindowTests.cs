@@ -590,10 +590,10 @@ public class StripWindowTests
     }
 
     [Theory]
-    [InlineData(1, 6000, false)]
-    [InlineData(1, 6001, true)]
-    [InlineData(5, 10_000, false)]
-    [InlineData(5, 10_001, true)]
-    public void Values_disappear_when_the_measuring_stops(int refreshSeconds, long age, bool old) =>
-        Assert.Equal(old, StripWindow.IsTooOld(age, refreshSeconds));
+    [InlineData(500, 5500, false)]
+    [InlineData(500, 5501, true)]
+    [InlineData(5000, 10_000, false)]
+    [InlineData(5000, 10_001, true)]
+    public void Values_disappear_when_the_measuring_stops(int refreshMs, long age, bool old) =>
+        Assert.Equal(old, StripWindow.IsTooOld(age, refreshMs));
 }
