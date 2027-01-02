@@ -6,6 +6,7 @@
 [![Coverage](https://github.com/Codectra/CRG-Monitor/blob/badges/coverage.svg?raw=true)](https://github.com/Codectra/CRG-Monitor/actions/workflows/tests.yml)
 [![Release](https://github.com/Codectra/CRG-Monitor/blob/badges/release.svg?raw=true)](https://github.com/Codectra/CRG-Monitor/releases/latest)
 [![Downloads](https://github.com/Codectra/CRG-Monitor/blob/badges/downloads.svg?raw=true)](https://github.com/Codectra/CRG-Monitor/releases)
+[![Stars](https://github.com/Codectra/CRG-Monitor/blob/badges/stars.svg?raw=true)](https://github.com/Codectra/CRG-Monitor/stargazers)
 [![Support: Ko-fi](docs/images/support.svg)](https://ko-fi.com/codectra)
 
 The load and temperature of the CPU, GPU, RAM and drive, right on the taskbar of Windows 10 and 11.
