@@ -205,6 +205,8 @@ public sealed class StripLayout
         StripStyle.Big => Big(show, texts),
         StripStyle.Overlay => Overlay(show, texts),
         StripStyle.Vertical => Vertical(show, texts),
+        // Below other looks a name and its numbers are beside each other, in the columns of the others.
+        _ when _mixed && Stacked => Arrange(StripStyle.Line, show with { TwoRows = show.Percent && show.Temperature }, texts),
         _ => Columns(show, texts),
     };
 
@@ -295,9 +297,10 @@ public sealed class StripLayout
         int width = Math.Max(show.LabelWidth, MainWidth(show, font));
         if (show.Temperature) width = Math.Max(width, TemperatureWidth(smallFont));
         width = show.AtLeast(width);
-        // Next to another look the name is in the row of the other names, and the numbers are where the line style has its graph.
-        int label = Px(_mixed ? 11 : 8), space = Px(4), values = Px(_mixed ? 20 : 24);
         bool twoRows = show.TwoRows;
+        // Next to another look the name is in the row of the other names, and the number is where the line style has its graph. Two numbers start higher.
+        int label = Px(_mixed ? 11 : 8), space = Px(4), values = Px(_mixed ? 20 : 24);
+        if (_mixed && twoRows) (space, values) = (Px(1), space + values - Px(1));
         // Items below each other have no common rows, an empty one would only be a hole.
         if (Stacked && !(show.Percent && show.Temperature)) (twoRows, values) = (false, values / 2);
         texts.Add(new(TextRole.Label, show.LabelFont, 0, 0, width, label, TextAlign.Center));

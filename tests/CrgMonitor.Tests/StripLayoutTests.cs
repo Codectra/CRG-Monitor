@@ -515,10 +515,36 @@ public class StripLayoutTests
     {
         foreach (double scale in (double[])[0.8, 1, 1.25, 1.5, 2])
         {
-            var items = Build(Mixed(StripStyle.Line, StripWidth.Normal, StripStyle.Columns, null), scale, (int)(48 * scale)).Items;
+            var settings = Mixed(StripStyle.Line, StripWidth.Normal, StripStyle.Columns, null);
+            var items = Build(settings, scale, (int)(48 * scale)).Items;
             Assert.Single(items.Select(item => (RowOf(item, TextRole.Label), Of(item, TextRole.Label).FontSize)).Distinct());
             var (number, graph) = (Of(items[4], TextRole.Temperature), items[0].Graph!.Value);
             Assert.Equal((graph.Y, graph.Height), (number.Y, number.Height));
+
+            // Two numbers below each other need more room than a graph, but they end where it does.
+            settings.Update(settings.Find("gpu")! with { Style = StripStyle.Columns });
+            items = Build(settings, scale, (int)(48 * scale)).Items;
+            Assert.Single(items.Select(item => (RowOf(item, TextRole.Label), Of(item, TextRole.Label).FontSize)).Distinct());
+            var (load, temperature) = (Of(items[1], TextRole.Percent), Of(items[1], TextRole.Temperature));
+            Assert.True(load.Height >= Math.Floor(11 * scale) && temperature.Height == load.Height, $"{load}");
+            Assert.Equal(graph.Y + graph.Height, temperature.Y + temperature.Height);
+        }
+    }
+
+    /// <summary>In the middle of a wide stack they would be at a place of their own.</summary>
+    [Fact]
+    public void In_a_stack_of_more_looks_a_name_and_its_numbers_are_in_the_columns_of_the_others()
+    {
+        foreach (var width in Widths)
+        {
+            var settings = Mixed(StripStyle.Line, width, StripStyle.Columns, null);
+            settings.Update(settings.Find("gpu")! with { Style = StripStyle.Columns });
+            var items = Stack(settings).Items;
+            Assert.Single(items.Select(item => Of(item, TextRole.Label).X).Distinct());
+            foreach (var role in (TextRole[])[TextRole.Percent, TextRole.Temperature])
+                Assert.Single(items.Where(item => Has(item, role)).Select(item => Of(item, role).X + Of(item, role).Width).Distinct());
+            Assert.Equal(RowOf(items[4], TextRole.Label), RowOf(items[4], TextRole.Temperature));
+            Assert.Equal(Stack(Mixed(StripStyle.Line, width, null, null)).Width, Stack(settings).Width); // not wider than without them
         }
     }
 
