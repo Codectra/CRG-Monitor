@@ -34,6 +34,14 @@ public sealed class UpdateTests : IDisposable
         return true;
     });
 
+    private Update CreatePortable() => new(_server.Address, TestKey.Public, Current, (path, arguments) =>
+    {
+        _started.Add((File.ReadAllBytes(path), arguments));
+        Assert.ThrowsAny<IOException>(() => File.WriteAllText(path, "something else"));
+        File.Move(path, path + ".moved"); // to the place of the old program
+        return true;
+    }, portable: true);
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -68,20 +76,39 @@ public sealed class UpdateTests : IDisposable
 
     /// <summary>The installer would close the portable copy and put an installed one next to it.</summary>
     [Fact]
-    public void A_portable_copy_opens_the_page_of_the_release_and_never_runs_the_installer()
+    public void A_portable_copy_downloads_its_own_program_and_never_the_installer()
     {
-        _server.Publish("1.1.0", Setup);
-        var opened = new List<string>();
-        bool opens = true;
-        var update = new Update(_server.Address, TestKey.Public, Current, (_, _) => throw new InvalidOperationException("The installer was started."), page => { opened.Add(page); return opens; });
+        byte[] program = [.. Setup.Reverse()];
+        _server.Publish("1.1.0", Setup, program);
+        var update = CreatePortable();
         Assert.True(update.Find());
         Assert.Equal(new(1, 1, 0), update.Available?.Version);
         update.Install(Language.Slovak);
-        Assert.Equal([_server.Address + "latest"], opened);
+        var (content, arguments) = Assert.Single(_started);
+        Assert.Equal(program, content);
+        Assert.Equal("", arguments);
         Assert.DoesNotContain(_server.Requests, request => request.Contains("Setup"));
-        Assert.False(Directory.Exists(Downloads));
-        opens = false;
-        Assert.ThrowsAny<IOException>(() => update.Install(Language.Slovak));
+    }
+
+    [Fact]
+    public void A_portable_copy_is_not_offered_a_release_without_its_program()
+    {
+        _server.Publish("1.1.0", Setup);
+        var update = CreatePortable();
+        Assert.True(update.Find());
+        Assert.Null(update.Available);
+        Assert.NotNull(Create().Available);
+        Assert.ThrowsAny<IOException>(() => update.Install(Language.English));
+        Assert.Empty(_started);
+    }
+
+    [Fact]
+    public void A_portable_program_that_does_not_match_is_never_started()
+    {
+        _server.Publish("1.1.0", Setup, [1, 2, 3]);
+        _server.Files["/releases/download/v1.1.0/CrgMonitorPortable.exe"] = Setup;
+        Assert.Contains("checksum", Assert.ThrowsAny<IOException>(() => CreatePortable().Install(Language.English)).Message);
+        Assert.Empty(_started);
     }
 
     [Theory]

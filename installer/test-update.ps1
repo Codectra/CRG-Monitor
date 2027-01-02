@@ -1,4 +1,4 @@
-# Lets an installed copy update itself from a pretend server, with a key made only for this. It changes the source code, so it has to run last.
+# Lets an installed and a portable copy update themselves from a pretend server, with a key made only for this. It changes the source code, so it has to run last.
 . "$PSScriptRoot\test-tools.ps1"
 $new = '99.0.0'
 $web = "$env:RUNNER_TEMP\web"
@@ -23,7 +23,7 @@ Edit-File Directory.Build.props '<Version>[^<]*' "<Version>$new"
 .\installer\sign-update.ps1 -Key $key -Password $password
 New-Item "$web\releases\latest\download", "$web\releases\download\v$new" -ItemType Directory | Out-Null
 Move-Item artifacts\update.txt "$web\releases\latest\download"
-Move-Item $setup "$web\releases\download\v$new"
+Move-Item $setup, artifacts\portable\CrgMonitorPortable.exe "$web\releases\download\v$new"
 Edit-File Directory.Build.props '<Version>[^<]*' "<Version>$old"
 .\build.ps1 -SkipTests | Out-Null
 
@@ -51,6 +51,25 @@ Confirm-That 'PawnIO was not added' { -not (Test-Path $pawnIo) }
 Confirm-That 'the next check removes the installer' { (Start-Process "$folder\CrgMonitor.exe" '--find-update' -PassThru -Wait).ExitCode -eq 0 -and -not (Test-Path "$data\update") }
 Confirm-That 'there is no error in the log' { -not (Test-Path "$data\error.log") }
 if (Test-Path "$data\error.log") { Get-Content "$data\error.log" }
+
+Write-Host "== Updating the portable version to $new"
+Start-Process "$folder\CrgMonitor.exe" '--quit' -Wait
+Confirm-That 'the installed strip has ended' { -not (Get-Process CrgMonitor -ErrorAction SilentlyContinue) }
+$portable = "$env:RUNNER_TEMP\Portable update"
+$program = "$portable\CrgMonitorPortable.exe"
+Expand-Archive artifacts\CrgMonitorPortable.zip $portable
+Start-Process $program
+Confirm-That 'the strip has saved its first settings' { (Test-Path "$portable\data\settings.ini") -and (Get-Content "$portable\data\settings.ini") -contains 'diskoffered=on' }
+Confirm-That 'the old version runs' { (Get-Item $program).VersionInfo.FileVersion -like "$old*" } -Seconds 0
+(Get-Content "$portable\data\settings.ini") -replace '^style=.*', 'style=columns' | Set-Content "$portable\data\settings.ini"
+$before = (Get-Process CrgMonitorPortable).Id
+Start-Process $program '--update'
+Confirm-That 'the program was replaced' { (Test-Path $program) -and (Get-Item $program).VersionInfo.FileVersion -like "$new*" } -Seconds 60
+Confirm-That 'the new strip is running, and nothing else' { $now = @(Get-Process CrgMonitor* -ErrorAction SilentlyContinue | Where-Object Name -ne CrgMonitorTemp); $now.Count -eq 1 -and $now[0].Id -ne $before -and $now[0].Path -eq $program } -Seconds 60
+Confirm-That 'the settings were kept' { (Get-Content "$portable\data\settings.ini") -contains 'style=columns' }
+Confirm-That 'the next check removes the old program' { (Start-Process $program '--find-update' -PassThru -Wait).ExitCode -eq 0 -and -not (Test-Path "$portable\data\update") }
+Confirm-That 'there is no error in the log' { -not (Test-Path "$portable\data\error.log") }
+if (Test-Path "$portable\data\error.log") { Get-Content "$portable\data\error.log" }
 Stop-Process $server
 Get-Content artifacts\server.log
 

@@ -14,7 +14,7 @@ if (args.Contains("--quit") || args.Contains("--uninstall"))
     return 0;
 }
 
-using var instance = new Mutex(true, @"Local\CrgMonitor", out bool first);
+using var instance = new Mutex(true, PortableUpdate.InstanceName, out bool first);
 if (!first && !AppData.IsPortable) return 0;
 
 var settings = SettingsStore.Load();

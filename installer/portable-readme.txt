@@ -16,14 +16,15 @@ Keep the word Portable in the name of the program. Under another name it would b
 its settings in your Windows profile.
 
 WHAT IT CANNOT SHOW
-The temperatures of the CPU, RAM and motherboard. They need a Windows service and the PawnIO driver, and those need an
-installation. Use CrgMonitorSetup.exe if you want them. If that service already runs on the computer, the portable version
-shows them too. The load, the GPU temperature and the temperature of NVMe drives work without it.
+The temperatures of the CPU, RAM and motherboard. They need a Windows service and the PawnIO driver, and those have to be
+installed into Windows with administrator rights. Use CrgMonitorSetup.exe if you want them. If that service already runs on
+the computer, the portable version shows them too. The load, the GPU temperature and the temperature of NVMe drives work
+without it.
 
 NEW VERSION
-The menu offers a new version and opens its page: https://github.com/Codectra/CRG-Monitor/releases/latest
-Download CrgMonitorPortable.zip, choose Exit in the menu of the strip and replace CrgMonitorPortable.exe. Keep the folder
-"data". You can turn off the check for updates in the menu.
+The menu offers a new version. One click downloads it, checks the signature of the author, replaces the program and starts it
+again, your settings stay. You can turn off the check for updates in the menu. To do it by hand, choose Exit, replace
+CrgMonitorPortable.exe with the one from https://github.com/Codectra/CRG-Monitor/releases/latest and keep the folder "data".
 
 ANOTHER COMPUTER
 Choose Exit and copy the whole folder. If you have added the temperature of a drive and the other computer has a different

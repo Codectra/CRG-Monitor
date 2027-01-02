@@ -68,7 +68,7 @@ A value that cannot be read shows `–`, never a made-up number. Not supported: 
 It keeps its settings and everything else in the folder `data` next to the program, so you can copy the whole folder to another computer.
 
 - **Temperatures of the CPU, RAM and motherboard are missing,** because they need a Windows service and the PawnIO driver. It shows them only on a computer where the installed version has already added both.
-- **It does not update itself.** The menu offers a new version and opens its page. Exit the strip, replace `CrgMonitorPortable.exe` and keep `data`.
+- **Updates in one click** work here too. The program replaces itself and keeps `data`.
 - **Start with Windows** adds a shortcut to your Startup folder, the only thing it ever puts outside its own folder. Turn it off before you delete the program.
 - Only one strip runs at a time, installed or portable. In a read-only folder it works, but it does not keep your settings.
 - Keep the word `Portable` in the name of the program, that is how it knows.

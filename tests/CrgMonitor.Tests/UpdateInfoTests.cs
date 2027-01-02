@@ -10,13 +10,18 @@ internal static class TestKey
 
     public static string Encode(ECDsa pair) => pair.ExportParameters(false).Q is var point ? Convert.ToBase64String([.. point.X!, .. point.Y!]) : "";
 
-    public static string Sign(string version, string sha256, ECDsa? pair = null) =>
-        $"version={version}\nsha256={sha256}\nsignature={Convert.ToBase64String((pair ?? Pair).SignData(Encoding.UTF8.GetBytes($"CRG Monitor {version} {sha256}"), HashAlgorithmName.SHA256))}\n";
+    /// <param name="portable">The checksum of the portable program, releases before it had none.</param>
+    public static string Sign(string version, string sha256, ECDsa? pair = null, string? portable = null)
+    {
+        string SignatureOf(string text) => Convert.ToBase64String((pair ?? Pair).SignData(Encoding.UTF8.GetBytes(text), HashAlgorithmName.SHA256));
+        string installer = $"version={version}\nsha256={sha256}\nsignature={SignatureOf($"CRG Monitor {version} {sha256}")}\n";
+        return portable is null ? installer : $"{installer}portable-sha256={portable}\nportable-signature={SignatureOf($"CRG Monitor portable {version} {portable}")}\n";
+    }
 }
 
 public class UpdateInfoTests
 {
-    private static readonly string Checksum = new('a', 64);
+    private static readonly string Checksum = new('a', 64), Portable = new('c', 64);
 
     [Theory]
     [InlineData("\n")]
@@ -36,6 +41,30 @@ public class UpdateInfoTests
         Assert.NotNull(UpdateInfo.Read(text, TestKey.Public));
         Assert.Contains(before, text);
         Assert.Null(UpdateInfo.Read(text.Replace(before, after), TestKey.Public));
+    }
+
+    [Fact]
+    public void Reads_also_the_portable_program() =>
+        Assert.Equal(new UpdateInfo(new(1, 1, 0), Checksum, Portable), UpdateInfo.Read(TestKey.Sign("1.1.0", Checksum, portable: Portable), TestKey.Public));
+
+    /// <summary>The installed copies do not care about it, so they can still update.</summary>
+    [Theory]
+    [InlineData("portable-sha256=c", "portable-sha256=d")]
+    [InlineData("portable-signature=", "portable-signature=A")]
+    [InlineData("portable-signature=", "portable-signed=")]
+    public void A_changed_portable_part_is_left_out(string before, string after)
+    {
+        string text = TestKey.Sign("1.1.0", Checksum, portable: Portable);
+        Assert.Contains(before, text);
+        Assert.Equal(new UpdateInfo(new(1, 1, 0), Checksum), UpdateInfo.Read(text.Replace(before, after), TestKey.Public));
+    }
+
+    /// <summary>Otherwise somebody could let portable copies replace themselves with the installer.</summary>
+    [Fact]
+    public void The_signature_of_the_installer_does_not_work_for_the_portable_program()
+    {
+        string text = TestKey.Sign("1.1.0", Checksum), signature = text.Split("signature=")[1];
+        Assert.Equal(new UpdateInfo(new(1, 1, 0), Checksum), UpdateInfo.Read($"{text}portable-sha256={Checksum}\nportable-signature={signature}", TestKey.Public));
     }
 
     [Fact]

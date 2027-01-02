@@ -5,15 +5,15 @@ using CrgMonitor.Core;
 namespace CrgMonitor;
 
 /// <summary>
-/// Looks for a newer version and starts its installer. This runs in a short process of its own, started by <see cref="Updater"/>,
+/// Looks for a newer version and starts its installer, or lets a portable copy replace itself. This runs in a short process of its own, started by <see cref="Updater"/>,
 /// so the strip itself never loads anything for the internet.
 /// </summary>
 /// <param name="releases">The address of the releases, with a slash at the end.</param>
-/// <param name="run">Runs the installer with arguments and waits for its end. False when it cannot be started.</param>
-/// <param name="openPage">Opens a web page. A portable copy has it instead of the installer, which would put an installed copy next to it.</param>
-internal sealed class Update(Uri releases, string publicKey, Version current, Func<string, string, bool> run, Func<string, bool>? openPage = null)
+/// <param name="run">Runs the installer with arguments and waits for its end, or replaces the portable program. False when it does not work.</param>
+/// <param name="portable">A portable copy downloads its own program. The installer would put an installed copy next to it.</param>
+internal sealed class Update(Uri releases, string publicKey, Version current, Func<string, string, bool> run, bool portable = false)
 {
-    private const string SetupName = "CrgMonitorSetup.exe";
+    private const string SetupName = "CrgMonitorSetup.exe", PortableName = "CrgMonitorPortable.exe";
     private const int MaxSetupLength = 64 * 1024 * 1024, NotFound = 404, FileSeconds = 60, SetupSeconds = 15 * 60;
 
     private static readonly string InfoPath = Path.Combine(AppData.Folder, UpdateInfo.FileName);
@@ -23,7 +23,8 @@ internal sealed class Update(Uri releases, string publicKey, Version current, Fu
 
     public static readonly string CurrentVersionText = CurrentVersion.ToString(3);
 
-    public Update() : this(new("https://github.com/Codectra/CRG-Monitor/releases/"), UpdateKey.Public, CurrentVersion, RunSetup, AppData.IsPortable ? Native.OpenInBrowser : null) { }
+    public Update() : this(new("https://github.com/Codectra/CRG-Monitor/releases/"), UpdateKey.Public, CurrentVersion,
+        AppData.IsPortable ? PortableUpdate.Run : RunSetup, AppData.IsPortable) { }
 
     /// <summary>The newer version found by the last check, if there is one.</summary>
     public UpdateInfo? Available
@@ -34,7 +35,7 @@ internal sealed class Update(Uri releases, string publicKey, Version current, Fu
             {
                 var file = new FileInfo(InfoPath);
                 if (!file.Exists || file.Length > UpdateInfo.MaxLength) return null;
-                return UpdateInfo.Read(File.ReadAllText(InfoPath), publicKey) is { } info && info.Version > new Version(current.ToString(3)) ? info : null;
+                return UpdateInfo.Read(File.ReadAllText(InfoPath), publicKey) is { } info && info.Version > new Version(current.ToString(3)) && ChecksumIn(info) is not null ? info : null;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
         }
@@ -64,30 +65,27 @@ internal sealed class Update(Uri releases, string publicKey, Version current, Fu
     /// <summary>
     /// Downloads the installer of the newest version, checks it and runs it. Throws when anything is wrong.
     /// It returns only when the user has refused the administrator rights, otherwise the installer ends this process with the strip.
-    /// A portable copy only opens the page with the new version.
+    /// In a portable copy it returns when the new strip has started.
     /// </summary>
     public void Install(Language language)
     {
-        if (openPage is not null)
-        {
-            if (!openPage(new Uri(releases, "latest").AbsoluteUri)) throw new IOException("The page with the new version cannot be opened.");
-            return;
-        }
         if (!Find()) throw new IOException("The server with updates cannot be reached.");
         if (Available is not { } update) throw new IOException("There is no newer version.");
         Directory.CreateDirectory(SetupFolder);
-        string setup = Path.Combine(SetupFolder, SetupName);
+        string name = portable ? PortableName : SetupName, setup = Path.Combine(SetupFolder, name);
         using (var file = File.Create(setup))
         {
-            int status = Http.Get(new(releases, $"download/v{update.Version.ToString(3)}/{SetupName}"), file, MaxSetupLength, SetupSeconds);
-            if (status != 200) throw new IOException($"The installer cannot be downloaded, the server answered {status}.");
+            int status = Http.Get(new(releases, $"download/v{update.Version.ToString(3)}/{name}"), file, MaxSetupLength, SetupSeconds);
+            if (status != 200) throw new IOException($"{name} cannot be downloaded, the server answered {status}.");
         }
-        // While it is open like this, nobody can change the file after the check.
-        using var locked = new FileStream(setup, FileMode.Open, FileAccess.Read, FileShare.Read);
+        // While it is open like this, nobody can change the file after the check. The portable program still has to be moved to its place.
+        using var locked = new FileStream(setup, FileMode.Open, FileAccess.Read, portable ? FileShare.Read | FileShare.Delete : FileShare.Read);
         string checksum = Convert.ToHexStringLower(SHA256.HashData(locked));
-        if (checksum != update.Sha256) throw new IOException($"The installer is damaged, its checksum is {checksum}.");
-        if (!run(setup, SetupArguments(language))) throw new IOException("The installer cannot be started.");
+        if (checksum != ChecksumIn(update)) throw new IOException($"{name} is damaged, its checksum is {checksum}.");
+        if (!run(setup, portable ? "" : SetupArguments(language))) throw new IOException($"{name} cannot be started.");
     }
+
+    private string? ChecksumIn(UpdateInfo info) => portable ? info.PortableSha256 : info.Sha256;
 
     /// <summary>Shows only the progress, and errors. The settings stay, and a driver that the user did not want is not installed.</summary>
     internal static string SetupArguments(Language language) =>
