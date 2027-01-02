@@ -25,7 +25,7 @@ public class MenuTextsTests
         AllDifferent(Enum.GetValues<GraphStyle>().Select(t.Name));
         AllDifferent(Enum.GetValues<ColorTheme>().Select(t.Name));
         AllDifferent(Enum.GetValues<StripWidth>().Select(t.Name));
-        AllDifferent(Enum.GetValues<StripPlacement>().Select(t.Name));
+        foreach (bool side in (bool[])[false, true]) AllDifferent(Enum.GetValues<StripPlacement>().Select(placement => t.Name(placement, side)));
         AllDifferent([t.Show, t.Number, t.Graph, t.NumberAndGraph, t.MoveLeft, t.MoveRight, t.MoveUp, t.MoveDown, t.Rename, t.Remove, t.RedFrom]);
         AllDifferent([t.Temperatures, t.AddTemperature, t.Placement, t.Look, t.GraphType, t.Width, t.Colors, t.Refresh, t.Autostart, t.LanguageMenu, t.CheckForUpdates, t.CheckNow, t.UpdateTo, t.Support, t.Exit]);
         AllDifferent([t.UpToDate, t.UpdateFound, t.CheckFailed, t.UpdateFailed]);
@@ -45,10 +45,15 @@ public class MenuTextsTests
         Assert.Equal(["Vzhľad", "Typ grafu", "Šírka", "Farby", "Obnovovanie", "Kontrolovať aktualizácie", "Podporiť CRG Monitor", "Ukončiť"], new[] { t.Look, t.GraphType, t.Width, t.Colors, t.Refresh, t.CheckForUpdates, t.Support, t.Exit });
         Assert.All(Enum.GetValues<Language>(), language => Assert.Equal(StripWidthWords[language], MenuTexts.For(language).Name(StripWidth.Narrow)));
         t = MenuTexts.For(Language.English);
-        Assert.Equal(["Move up", "Move down", "Placement", "On the taskbar", "Floating, horizontal", "Floating, vertical"], new[] { t.MoveUp, t.MoveDown, t.Placement, t.OnTaskbar, t.FloatingHorizontal, t.FloatingVertical });
+        string[] Places(bool side) => Enum.GetValues<StripPlacement>().Select(placement => t.Name(placement, side)).ToArray();
+        Assert.Equal(["Move up", "Move down", "Placement"], new[] { t.MoveUp, t.MoveDown, t.Placement });
+        Assert.Equal(["On the taskbar, left", "On the taskbar, center", "On the taskbar, right", "Floating, horizontal", "Floating, vertical"], Places(side: false));
+        Assert.Equal(["On the taskbar, top", "On the taskbar, center", "On the taskbar, bottom", "Floating, horizontal", "Floating, vertical"], Places(side: true));
         t = MenuTexts.For(Language.Slovak);
-        Assert.Equal(["Posunúť nahor", "Posunúť nadol", "Umiestnenie", "Na paneli úloh", "Voľne vodorovne", "Voľne zvislo"], new[] { t.MoveUp, t.MoveDown, t.Placement, t.OnTaskbar, t.FloatingHorizontal, t.FloatingVertical });
+        Assert.Equal(["Posunúť nahor", "Posunúť nadol", "Umiestnenie"], new[] { t.MoveUp, t.MoveDown, t.Placement });
         Assert.Equal(["Skontrolovať aktualizácie teraz", "Máte najnovšiu verziu.", "K dispozícii je verzia {0}. Chcete aktualizovať teraz?", "Aktualizácie sa nepodarilo skontrolovať. Skúste to neskôr."], new[] { t.CheckNow, t.UpToDate, t.UpdateFound, t.CheckFailed });
+        Assert.Equal(["Na paneli úloh vľavo", "Na paneli úloh v strede", "Na paneli úloh vpravo", "Voľne vodorovne", "Voľne zvislo"], Places(side: false));
+        Assert.Equal(["Na paneli úloh hore", "Na paneli úloh v strede", "Na paneli úloh dole", "Voľne vodorovne", "Voľne zvislo"], Places(side: true));
     }
 
     private static readonly Dictionary<Language, string> StripWidthWords = new()
@@ -111,9 +116,8 @@ public class MenuTextsTests
             Assert.NotEqual(english.Width, texts.Width);
             Assert.NotEqual(english.MoveUp, texts.MoveUp);
             Assert.NotEqual(english.MoveDown, texts.MoveDown);
-            Assert.NotEqual(english.OnTaskbar, texts.OnTaskbar);
-            Assert.NotEqual(english.FloatingHorizontal, texts.FloatingHorizontal);
-            Assert.NotEqual(english.FloatingVertical, texts.FloatingVertical);
+            foreach (var placement in Enum.GetValues<StripPlacement>())
+                foreach (bool side in (bool[])[false, true]) Assert.NotEqual(english.Name(placement, side), texts.Name(placement, side));
             Assert.NotEqual(english.CheckForUpdates, texts.CheckForUpdates);
             Assert.NotEqual(english.UpdateTo, texts.UpdateTo);
             Assert.NotEqual(english.UpdateFailed, texts.UpdateFailed);

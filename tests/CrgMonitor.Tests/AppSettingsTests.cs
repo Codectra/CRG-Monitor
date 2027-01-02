@@ -193,7 +193,7 @@ public class AppSettingsTests
     public void Without_a_readable_place_the_strip_is_on_the_taskbar_and_would_float_above_the_clock(string text)
     {
         var s = AppSettings.Parse(text);
-        Assert.Equal(StripPlacement.Taskbar, s.Placement);
+        Assert.Equal(StripPlacement.TaskbarEnd, s.Placement);
         Assert.Equal(FloatingSpot.Default, s.Spot);
     }
 

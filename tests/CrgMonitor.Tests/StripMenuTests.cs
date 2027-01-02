@@ -15,16 +15,16 @@ public partial class StripMenuTests
 
     private static readonly SensorReading[] Sensors = [new("temp:cpu", 50), new("disk:R&D disk", 40), new("board:1", 30.5, "Thermistor 0")];
 
-    private static T WithMenu<T>(AppSettings settings, SensorReading[] sensors, Func<nint, MenuMarks, T> use, bool autostart = false, Version? newVersion = null, bool canUpdate = true)
+    private static T WithMenu<T>(AppSettings settings, SensorReading[] sensors, Func<nint, MenuMarks, T> use, bool autostart = false, Version? newVersion = null, bool canUpdate = true, bool side = false)
     {
         using var marks = new MenuMarks(1.5);
-        nint menu = StripMenu.Create(settings, sensors, marks, autostart, newVersion, canUpdate);
+        nint menu = StripMenu.Create(settings, sensors, marks, autostart, newVersion, canUpdate, side);
         try { return use(menu, marks); }
         finally { Native.DestroyMenu(menu); }
     }
 
-    private static List<Item> Read(AppSettings settings, SensorReading[]? sensors = null, bool autostart = false) =>
-        WithMenu(settings, sensors ?? Sensors, (menu, _) => ReadItems(menu), autostart);
+    private static List<Item> Read(AppSettings settings, SensorReading[]? sensors = null, bool autostart = false, bool side = false) =>
+        WithMenu(settings, sensors ?? Sensors, (menu, _) => ReadItems(menu), autostart, side: side);
 
     private static List<Item> ReadWithUpdate(Language language = Language.English, bool canUpdate = true) =>
         WithMenu(new() { Language = language }, Sensors, (menu, _) => ReadItems(menu), newVersion: new(1, 10, 0), canUpdate: canUpdate);
@@ -162,15 +162,43 @@ public partial class StripMenuTests
     }
 
     [Theory]
-    [InlineData(StripPlacement.Taskbar, "Move left", "Move right")]
-    [InlineData(StripPlacement.Horizontal, "Move left", "Move right")]
-    [InlineData(StripPlacement.Vertical, "Move up", "Move down")]
-    public void Items_move_in_the_direction_in_which_they_are_shown(StripPlacement placement, string back, string forward)
+    [InlineData(StripPlacement.TaskbarStart, false, "Move left", "Move right")]
+    [InlineData(StripPlacement.TaskbarEnd, false, "Move left", "Move right")]
+    [InlineData(StripPlacement.Horizontal, false, "Move left", "Move right")]
+    [InlineData(StripPlacement.Vertical, false, "Move up", "Move down")]
+    [InlineData(StripPlacement.TaskbarStart, true, "Move up", "Move down")]
+    [InlineData(StripPlacement.TaskbarEnd, true, "Move up", "Move down")]
+    [InlineData(StripPlacement.Horizontal, true, "Move left", "Move right")]
+    [InlineData(StripPlacement.Vertical, true, "Move up", "Move down")]
+    public void Items_move_in_the_direction_in_which_they_are_shown(StripPlacement placement, bool side, string back, string forward)
     {
-        var rows = Read(new() { Placement = placement });
+        var rows = Read(new() { Placement = placement }, side: side);
         string Text(int action) => rows[1].Children.Single(row => row.Command == MenuCommand.Entry(1, action)).Text;
         Assert.Equal((back, forward), (Text(MenuCommand.Left), Text(MenuCommand.Right)));
         Assert.Equal((int)placement, rows.Single(row => row.Text == "Placement").Children.FindIndex(row => row.IsChecked));
+    }
+
+    [Fact]
+    public void The_places_are_named_by_the_edge_at_which_the_taskbar_is()
+    {
+        string[] Places(bool side) => Read(new(), side: side).Single(row => row.Text == "Placement").Children.Select(row => row.Text).ToArray();
+        Assert.Equal(["On the taskbar, left", "On the taskbar, center", "On the taskbar, right", "Floating, horizontal", "Floating, vertical"], Places(side: false));
+        Assert.Equal(["On the taskbar, top", "On the taskbar, center", "On the taskbar, bottom", "Floating, horizontal", "Floating, vertical"], Places(side: true));
+    }
+
+    /// <summary>There are always only numbers, so a look or a graph would change nothing.</summary>
+    [Fact]
+    public void On_a_taskbar_at_a_side_the_menu_does_not_offer_looks()
+    {
+        foreach (var placement in Enum.GetValues<StripPlacement>())
+            foreach (bool side in (bool[])[false, true])
+            {
+                var rows = Read(new() { Placement = placement }, side: side);
+                bool offered = !(side && placement.IsOnTaskbar());
+                foreach (string row in (string[])["Look", "Graph type", "Width"]) Assert.Equal(offered, rows.Single(item => item.Text == row).Enabled);
+                foreach (string row in (string[])["Placement", "Colors"]) Assert.True(rows.Single(item => item.Text == row).Enabled);
+                Assert.Equal(offered, rows[0].Children.Single(row => row.Text == "Graph").Enabled);
+            }
     }
 
     [Theory]
@@ -286,7 +314,7 @@ public partial class StripMenuTests
         var rewritten = WithMenu(settings, Sensors, (menu, marks) =>
         {
             settings.MoveTo(3, 0);
-            for (int i = 0; i <= 3; i++) StripMenu.WriteEntry(menu, i, settings, marks, replace: true);
+            for (int i = 0; i <= 3; i++) StripMenu.WriteEntry(menu, i, settings, marks, side: false, replace: true);
             return ReadItems(menu);
         });
         Assert.Equal(["R&&D", "CPU", "GPU", "RAM"], rewritten.Take(4).Select(row => row.Text));
@@ -299,7 +327,7 @@ public partial class StripMenuTests
         var settings = WithDisk();
         void OpenAndDrag() => WithMenu(settings, Sensors, (menu, marks) =>
         {
-            for (int i = 0; i < settings.Entries.Count; i++) StripMenu.WriteEntry(menu, i, settings, marks, replace: true);
+            for (int i = 0; i < settings.Entries.Count; i++) StripMenu.WriteEntry(menu, i, settings, marks, side: false, replace: true);
             return 0;
         });
         for (int i = 0; i < 5; i++) OpenAndDrag();

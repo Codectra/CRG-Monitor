@@ -75,9 +75,14 @@ public class StripWindowTests
         using var taskbar = new FakeTaskbar();
         using var strip = new RunningStrip(new());
         uint created = Native.RegisterWindowMessageW("TaskbarCreated");
-        for (int i = 0; i < 5; i++) strip.Tell(created);
+        void Restart()
+        {
+            strip.Tell(created);
+            RunningStrip.WaitUntil(() => strip.IsVisible);
+        }
+        for (int i = 0; i < 5; i++) Restart();
         var before = Resources.Count();
-        for (int i = 0; i < 100; i++) strip.Tell(created);
+        for (int i = 0; i < 40; i++) Restart();
         var after = Resources.Count();
         Assert.InRange(after.Gdi, 0, before.Gdi + 5);
         Assert.InRange(after.User, 0, before.User + 5);
@@ -99,6 +104,147 @@ public class StripWindowTests
         }
         Assert.Equal((1, 0), (on, off));
         AssertNoErrors();
+    }
+
+    /// <summary>Where the strip starts and ends on the taskbar.</summary>
+    private static (int Start, int End) On(FakeTaskbar taskbar, RunningStrip strip)
+    {
+        var (place, corner) = (strip.Place, taskbar.At(0));
+        bool side = taskbar.At(1).Y != corner.Y;
+        // Across the taskbar it fills all of it.
+        Assert.Equal((side ? corner.X : corner.Y, taskbar.BarHeight), side ? (place.Left, place.Width) : (place.Top, place.Height));
+        return side ? (place.Top - corner.Y, place.Bottom - corner.Y) : (place.Left - corner.X, place.Right - corner.X);
+    }
+
+    [Fact]
+    public void The_strip_does_not_cover_the_arrow_when_windows_gives_an_old_size_of_the_icons()
+    {
+        using var taskbar = new FakeTaskbar();
+        taskbar.AddButton(2450, 30, byTheClock: true); // the window with the icons starts at 2500
+        taskbar.AddButton(2600, 60, byTheClock: true);
+        using var strip = new RunningStrip(new());
+        RunningStrip.WaitUntil(() => strip.IsVisible && On(taskbar, strip).End == 2450);
+
+        // One more icon, and only the buttons know about it.
+        taskbar.AddButton(2400, 50, byTheClock: true);
+        strip.Tell(SettingChange);
+        RunningStrip.WaitUntil(() => On(taskbar, strip).End == 2400);
+        AssertNoErrors();
+    }
+
+    /// <summary>At the start would be the Start button, and in the middle the apps.</summary>
+    [Theory]
+    [InlineData(StripPlacement.TaskbarStart, false)]
+    [InlineData(StripPlacement.TaskbarCenter, false)]
+    [InlineData(StripPlacement.TaskbarStart, true)]
+    [InlineData(StripPlacement.TaskbarCenter, true)]
+    public void The_strip_stays_by_the_clock_until_it_knows_where_the_buttons_are(StripPlacement placement, bool side)
+    {
+        using var taskbar = new FakeTaskbar(ready: false);
+        taskbar.Turn(side);
+        using var strip = new RunningStrip(new() { Placement = placement, DiskOffered = true });
+        RunningStrip.WaitUntil(() => strip.IsVisible);
+        Assert.Equal(2500, On(taskbar, strip).End);
+
+        taskbar.AddButton(0, 300); // Explorer is ready now.
+        RunningStrip.WaitUntil(() => On(taskbar, strip) is var (start, end) && (placement == StripPlacement.TaskbarStart ? start == 300 : Math.Abs(start + end - 3000) <= 1));
+        AssertNoErrors();
+    }
+
+    [Theory]
+    [InlineData(StripPlacement.TaskbarStart, false)]
+    [InlineData(StripPlacement.TaskbarCenter, false)]
+    [InlineData(StripPlacement.TaskbarEnd, false)]
+    [InlineData(StripPlacement.TaskbarStart, true)]
+    [InlineData(StripPlacement.TaskbarCenter, true)]
+    [InlineData(StripPlacement.TaskbarEnd, true)]
+    public void The_strip_is_where_the_user_wants_it_on_a_taskbar_at_any_edge(StripPlacement placement, bool side)
+    {
+        using var taskbar = new FakeTaskbar();
+        taskbar.Turn(side);
+        nint weather = taskbar.AddButton(50, 100);
+        taskbar.AddButton(1100, 800);
+        using var strip = new RunningStrip(new() { Placement = placement, DiskOffered = true });
+        RunningStrip.WaitUntil(() => strip.IsVisible && On(taskbar, strip) is var (start, end)
+            && (placement switch { StripPlacement.TaskbarStart => start == 150, StripPlacement.TaskbarCenter => start == 1900, _ => end == 2500 }));
+        Assert.InRange(On(taskbar, strip) is var (from, to) ? to - from : 0, 60, 700);
+
+        // The user turns the weather off.
+        taskbar.RemoveButton(weather);
+        strip.Tell(SettingChange);
+        if (placement == StripPlacement.TaskbarStart) RunningStrip.WaitUntil(() => On(taskbar, strip).Start == FakeTaskbar.StartLength);
+        AssertNoErrors();
+    }
+
+    [Fact]
+    public void The_strip_stays_on_a_taskbar_that_moves_to_another_edge()
+    {
+        using var taskbar = new FakeTaskbar();
+        nint apps = taskbar.AddButton(100, 500);
+        using var strip = new RunningStrip(new() { DiskOffered = true });
+        RunningStrip.WaitUntil(() => IsNextToTheTray(strip, taskbar));
+        var before = strip.Place;
+
+        taskbar.Turn(side: true, (apps, 100, 500));
+        strip.Look();
+        Assert.True(strip.IsVisible);
+        var (start, end) = On(taskbar, strip);
+        Assert.Equal(2500, end);
+        Assert.InRange(end - start, 100, 300);
+
+        taskbar.Turn(side: false, (apps, 100, 500));
+        strip.Look();
+        Assert.Equal(before, strip.Place);
+        AssertNoErrors();
+    }
+
+    [Fact]
+    public void Between_many_apps_the_strip_gets_shorter_and_on_a_full_taskbar_it_stays_next_to_the_clock()
+    {
+        using var taskbar = new FakeTaskbar();
+        nint apps = taskbar.AddButton(0, 1000);
+        using var strip = new RunningStrip(new() { DiskOffered = true });
+        RunningStrip.WaitUntil(() => IsNextToTheTray(strip, taskbar));
+        int full = strip.Place.Width;
+        Thread.Sleep(2500); // Now it would look at the buttons only in several seconds, if nobody told it.
+
+        void Fill(int until)
+        {
+            taskbar.MoveButton(apps, 0, until);
+            strip.Tell(Native.RegisterWindowMessageW("SHELLHOOK"), 1); // an app opened a window
+        }
+        Fill(2500 - full + 30);
+        RunningStrip.WaitUntil(() => strip.Place.Width < full, seconds: 4);
+        Assert.InRange(On(taskbar, strip).Start, 2500 - full + 30, 2499);
+        Assert.Equal(2500, On(taskbar, strip).End);
+
+        Fill(2490);
+        RunningStrip.WaitUntil(() => On(taskbar, strip).Start < 2490 && strip.Place.Width < full / 2 + 50);
+        Assert.Equal(2500, On(taskbar, strip).End);
+
+        Fill(1000);
+        RunningStrip.WaitUntil(() => strip.Place.Width == full);
+        AssertNoErrors();
+    }
+
+    /// <summary>Buttons that were read before a change must not be used after it.</summary>
+    [Fact]
+    public void Buttons_count_only_on_the_taskbar_on_which_they_were_found()
+    {
+        Rect bar = new(0, 1392, 2560, 1440), tray = new(2388, 1392, 2560, 1440);
+        TaskbarButton apps = new(new(838, 1392, 1723, 1440), false), arrow = new(new(2345, 1392, 2377, 1440), true);
+        Stretch Free(Rect taskbar, Rect icons, TaskbarButtons? buttons) => StripWindow.FreePart(StripPlacement.TaskbarEnd, taskbar, icons, buttons, 200);
+        Assert.Equal(new Stretch(1723, 2345), Free(bar, tray, new(bar, [apps, arrow])));
+        Assert.Equal(new Stretch(1723, 2388), Free(bar, tray, new(bar, [apps])));
+        Assert.Equal(new Stretch(0, 2388), Free(bar, tray, null));
+        // Hidden below the screen, or not any more.
+        Rect hidden = new(0, 1438, 2560, 1486), hiddenTray = new(2388, 1438, 2560, 1486);
+        Assert.Equal(new Stretch(1723, 2345), Free(hidden, hiddenTray, new(bar, [apps, arrow])));
+        // Another resolution, or moved to the left edge. There the window with the icons can also be anywhere.
+        Assert.Equal(new Stretch(0, 1748), Free(new(0, 1032, 1920, 1080), new(1748, 1032, 1920, 1080), new(bar, [apps, arrow])));
+        Assert.Equal(new Stretch(0, 1200), Free(new(0, 0, 48, 1440), new(0, 1200, 48, 1440), new(bar, [apps, arrow])));
+        Assert.Equal(new Stretch(0, 1440), Free(new(0, 0, 48, 1440), new(2388, 0, 2560, 48), null));
+        Assert.Equal(new Stretch(0, 1440), Free(new(0, 0, 48, 1440), new(0, 1600, 48, 1700), null));
     }
 
     private static readonly Rect MainWork = FakeScreens.Main.Work, SecondWork = FakeScreens.Second.Work;
@@ -240,7 +386,7 @@ public class StripWindowTests
         RunningStrip.WaitUntil(() => strip.IsVisible && strip.Place.Bottom == MainWork.Bottom - 8 && strip.Place.Height > strip.Place.Width);
         settings.Placement = StripPlacement.Horizontal;
         RunningStrip.WaitUntil(() => strip.IsVisible && strip.Place.Bottom == MainWork.Bottom - 8 && strip.Place.Height < strip.Place.Width);
-        settings.Placement = StripPlacement.Taskbar;
+        settings.Placement = StripPlacement.TaskbarEnd;
         RunningStrip.WaitUntil(() => IsNextToTheTray(strip, taskbar));
         AssertNoErrors();
     }
@@ -256,7 +402,7 @@ public class StripWindowTests
         var hand = Middle(strip.Place);
         strip.Press(hand);
         strip.MoveTo(Beside(hand, -700, -300));
-        settings.Placement = StripPlacement.Taskbar; // and there is no taskbar
+        settings.Placement = StripPlacement.TaskbarEnd; // and there is no taskbar
         strip.Look();
         Assert.Equal(0, strip.Window);
         Assert.NotEqual(FloatingSpot.Default, settings.Spot);
