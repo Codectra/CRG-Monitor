@@ -51,6 +51,8 @@ Settings are in `%LOCALAPPDATA%\CrgMonitor\settings.ini`.
 
 ![The five looks, the five graph types and the five color sets, on a dark and a light taskbar](docs/images/looks.png)
 
+![The floating strip, horizontal and vertical, in different looks on a dark and a light panel](docs/images/floating.png)
+
 ## What it can read
 
 | Value | Works with | Needs PawnIO |
