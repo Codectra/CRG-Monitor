@@ -115,11 +115,113 @@ public partial class OnScreenTests
         Assert.Equal(StripStyle.Columns, SettingsStore.Load().Style);
     }
 
-    private static void Click(RunningStrip strip, nint choices, int item)
+    private static int LooksRow(nint item, int first) =>
+        Enumerable.Range(0, Native.GetMenuItemCount(item)).Single(row => Native.GetSubMenu(item, row) is not 0 and var choices && Native.GetMenuItemID(choices, 0) == first);
+
+    /// <summary>Opens a submenu of the submenu that is open now.</summary>
+    private static nint OpenLooks(RunningStrip strip, nint item, int first)
+    {
+        int row = LooksRow(item, first);
+        Highlight(strip, item, row);
+        Press(strip, Enter);
+        return Native.GetSubMenu(item, row);
+    }
+
+    /// <summary>The looks of an item are one level deeper and work in the same way.</summary>
+    [ServerFact]
+    public void An_item_gets_a_look_of_its_own_in_the_open_menu()
+    {
+        using var taskbar = new FakeTaskbar();
+        var settings = new AppSettings { DiskOffered = true };
+        using var strip = new RunningStrip(settings);
+        OpenMenu(strip);
+        int normal = strip.Place.Width;
+        nint item = OpenChoices(strip, MenuCommand.Entry(1, MenuCommand.Show)), widths = OpenLooks(strip, item, MenuCommand.Entry(1, MenuCommand.OwnWidth));
+        int wide = 1 + (int)StripWidth.Wide, narrow = 1 + (int)StripWidth.Narrow;
+        Highlight(strip, widths, wide);
+        RunningStrip.WaitUntil(() => strip.Place.Width > normal);
+        Assert.Null(settings.Entries[1].Width);
+        Press(strip, Enter);
+        RunningStrip.WaitUntil(() => settings.Entries[1].Width == StripWidth.Wide && Is(Native.MF_CHECKED, widths, wide) && !Is(Native.MF_CHECKED, widths, 0));
+        Click(strip, widths, narrow);
+        RunningStrip.WaitUntil(() => settings.Entries[1].Width == StripWidth.Narrow && strip.Place.Width < normal);
+        Click(strip, widths, 0);
+        RunningStrip.WaitUntil(() => settings.Entries[1].Width is null && strip.Place.Width == normal && Is(Native.MF_CHECKED, widths, 0));
+
+        // Still in the same menu. Without a graph its type has no effect.
+        Press(strip, Escape);
+        RunningStrip.WaitUntil(() => !Native.GetMenuItemRect(0, widths, 0, out _));
+        nint contents = OpenLooks(strip, item, MenuCommand.Entry(1, MenuCommand.Mode));
+        Click(strip, contents, (int)DisplayMode.Number);
+        RunningStrip.WaitUntil(() => settings.Entries[1].Mode == DisplayMode.Number && Is(Native.MF_GRAYED, item, LooksRow(item, MenuCommand.Entry(1, MenuCommand.OwnGraph))));
+        Assert.Equal(["cpu", "gpu", "ram"], settings.Entries.Select(entry => entry.Id));
+        for (int level = 0; level < 3; level++) Press(strip, Escape);
+        RunningStrip.WaitUntil(() => strip.Find(MenuClass) == 0);
+        Assert.Equal(DisplayMode.Number, SettingsStore.Load().Entries[1].Mode);
+    }
+
+    /// <summary>At the edge of the screen the submenus have no room beside each other, so one of them can cover the dots by which the items are dragged.</summary>
+    [ServerFact]
+    public void A_click_on_a_look_that_covers_the_menu_drags_nothing()
+    {
+        using var taskbar = new FakeTaskbar();
+        using var marks = new MenuMarks(1);
+        int covered = 0;
+        foreach (var language in (Language[])[Language.English, Language.French]) // their menus are not equally wide
+        {
+            var settings = new AppSettings { DiskOffered = true, Placement = StripPlacement.Horizontal, Language = language };
+            using var strip = new RunningStrip(settings, screens: new() { All = [.. Screens.All()] }, activeWindow: () => 0);
+            OpenMenu(strip);
+            nint menu = MainMenu(strip), item = OpenChoices(strip, MenuCommand.Entry(0, MenuCommand.Show)), looks = OpenLooks(strip, item, MenuCommand.Entry(0, MenuCommand.OwnStyle));
+            for (int choice = 1; choice < Native.GetMenuItemCount(looks); choice++)
+            {
+                Rect place = default, below = default;
+                RunningStrip.WaitUntil(() => Native.GetMenuItemRect(0, looks, choice, out place));
+                var corner = new Point(place.Left + 3, (place.Top + place.Bottom) / 2);
+                if (!Enumerable.Range(0, 3).Any(row => Native.GetMenuItemRect(0, menu, row, out below) && below.Contains(corner) && corner.X < below.Left + marks.GripReach)) continue;
+                covered++;
+                Click(strip, looks, choice, fromLeft: 3);
+                RunningStrip.WaitUntil(() => (int?)settings.Entries[0].Style == choice - 1);
+                Assert.Equal(["cpu", "gpu", "ram"], settings.Entries.Select(entry => entry.Id));
+            }
+            for (int level = 0; level < 3; level++) Press(strip, Escape);
+            RunningStrip.WaitUntil(() => strip.Find(MenuClass) == 0);
+        }
+        Assert.NotEqual(0, covered);
+    }
+
+    /// <summary>Dragging writes the rows again, so the submenus with the looks are other ones than at the beginning.</summary>
+    [ServerFact]
+    public void An_item_can_be_dragged_by_its_dots_and_then_get_a_look()
+    {
+        using var taskbar = new FakeTaskbar();
+        var settings = new AppSettings { DiskOffered = true };
+        using var strip = new RunningStrip(settings);
+        OpenMenu(strip);
+        nint menu = MainMenu(strip), window = strip.Find(MenuClass);
+        void Mouse(uint message, int row, nint buttons)
+        {
+            Rect place = default;
+            RunningStrip.WaitUntil(() => Native.GetMenuItemRect(0, menu, row, out place));
+            Native.PostMessageW(window, message, buttons, (nint)(uint)((place.Top + place.Bottom) / 2 << 16 | place.Left + 3 & 0xFFFF));
+        }
+        Mouse(Native.WM_LBUTTONDOWN, 0, LeftButton);
+        Mouse(Native.WM_MOUSEMOVE, 2, LeftButton);
+        RunningStrip.WaitUntil(() => settings.Entries.Select(entry => entry.Id).SequenceEqual(["gpu", "ram", "cpu"]));
+        Mouse(Native.WM_LBUTTONUP, 2, 0);
+        nint item = OpenChoices(strip, MenuCommand.Entry(2, MenuCommand.Show)), looks = OpenLooks(strip, item, MenuCommand.Entry(2, MenuCommand.OwnStyle));
+        Click(strip, looks, 1 + (int)StripStyle.Big);
+        RunningStrip.WaitUntil(() => settings.Find("cpu")!.Style == StripStyle.Big && Is(Native.MF_CHECKED, looks, 1 + (int)StripStyle.Big));
+        for (int level = 0; level < 3; level++) Press(strip, Escape);
+        RunningStrip.WaitUntil(() => strip.Find(MenuClass) == 0);
+    }
+
+    /// <param name="fromLeft">Of the row. By default it is its middle.</param>
+    private static void Click(RunningStrip strip, nint choices, int item, int? fromLeft = null)
     {
         Rect place = default;
         RunningStrip.WaitUntil(() => Native.GetMenuItemRect(0, choices, item, out place)); // it can still be opening
-        nint at = (nint)(uint)((place.Top + place.Bottom) / 2 << 16 | (place.Left + place.Right) / 2 & 0xFFFF);
+        nint at = (nint)(uint)((place.Top + place.Bottom) / 2 << 16 | (fromLeft is { } left ? place.Left + left : (place.Left + place.Right) / 2) & 0xFFFF);
         nint window = strip.Find(MenuClass);
         Native.PostMessageW(window, Native.WM_LBUTTONDOWN, LeftButton, at);
         Native.PostMessageW(window, Native.WM_LBUTTONUP, 0, at);

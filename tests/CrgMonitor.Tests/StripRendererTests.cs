@@ -27,6 +27,55 @@ public unsafe class StripRendererTests
         Assert.Equal(largest, new(sizes.Max(size => size.Width), sizes.Max(size => size.Height)));
         Assert.True(sizes.Distinct().Count() > 3);
     }
+
+    /// <summary>While the menu is open, every item can get any look, also one that no other item has.</summary>
+    [Theory]
+    [InlineData(StripPlacement.Horizontal)]
+    [InlineData(StripPlacement.Vertical)]
+    public void No_mix_of_looks_is_larger_than_the_largest_one(StripPlacement placement)
+    {
+        using var renderer = new StripRenderer();
+        var settings = new AppSettings { Placement = placement };
+        settings.Add("disk:A", "WWWWWWWWWWWW");
+        settings.Update(settings.Find("cpu")! with { Mode = DisplayMode.Number, Style = StripStyle.Columns, Width = StripWidth.Narrow });
+        string before = settings.Serialize();
+        Size Draw() => renderer.Draw(settings, Values, _ => new(10), 1040, 1920, 96, lightTheme: false);
+        Draw();
+        var largest = renderer.Largest(settings, 1040, 1920, 96);
+        Assert.Equal(before, settings.Serialize());
+        var widths = new HashSet<int>();
+        var looks = Enum.GetValues<StripStyle>().SelectMany(style => Enum.GetValues<StripWidth>().Select(width => (style, width))).ToArray();
+        foreach (var common in looks)
+            foreach (var own in looks)
+                foreach (string id in (string[])["cpu", "disk:A"])
+                    foreach (var mode in Enum.GetValues<DisplayMode>())
+                    {
+                        (settings.Style, settings.Width) = common;
+                        foreach (var entry in settings.Entries.ToArray()) settings.Update(entry with { Mode = DisplayMode.Both, Style = null, Width = null });
+                        settings.Update(settings.Find(id)! with { Mode = mode, Style = own.style, Width = own.width });
+                        var size = Draw();
+                        Assert.True(size.Width <= largest.Width && size.Height <= largest.Height, $"{common} {id} {own} {mode}: {size} is larger than {largest}");
+                        widths.Add(size.Width);
+                    }
+        Assert.InRange(largest.Width, widths.Max(), widths.Max() * 1.1);
+    }
+
+    [Fact]
+    public void An_item_can_have_another_type_of_graph()
+    {
+        using var renderer = new StripRenderer();
+        uint[] Look(GraphStyle common, GraphStyle? own)
+        {
+            var settings = Settings(StripStyle.Line, common);
+            settings.Update(settings.Find("disk:A")! with { Graph = own });
+            return Pixels(renderer, Draw(renderer, settings, Values));
+        }
+        var (area, blocks, mixed) = (Look(GraphStyle.AreaLine, null), Look(GraphStyle.Blocks, null), Look(GraphStyle.AreaLine, GraphStyle.Blocks));
+        int width = area.Length / 72, different = Enumerable.Range(0, area.Length).Where(i => mixed[i] != area[i]).Min(i => i % width);
+        Assert.InRange(different, width * 7 / 10, width - 20); // only the last of the four items
+        Assert.All(Enumerable.Range(0, area.Length), i => Assert.Equal(i % width < different ? area[i] : blocks[i], mixed[i]));
+    }
+
     private static readonly Snapshot Nothing = new(null, null, null, []);
 
     private static AppSettings Settings(StripStyle style, GraphStyle graph = GraphStyle.AreaLine)

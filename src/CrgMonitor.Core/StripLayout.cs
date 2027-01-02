@@ -49,13 +49,24 @@ public sealed class StripLayout
 
     private const double Padding = 8, Gap = 5, VerticalBody = 29, StackGap = 8, SideMargin = 4;
 
+    /// <summary>An item and the look it has now, which can be its own one.</summary>
+    private readonly record struct Look(StripEntry Entry, StripStyle Style, StripWidth Width)
+    {
+        public bool IsMetric => Entry.Metric is not null;
+        public bool HasNumber => Style == StripStyle.Columns || Entry.Mode != DisplayMode.Graph;
+        public bool HasGraph => Style != StripStyle.Columns && Entry.Mode != DisplayMode.Number;
+        /// <summary>Such items have everything at the same places. The line style has other rows when it is narrow.</summary>
+        public bool IsLike(Look other) => Style == other.Style && (Style != StripStyle.Line || (Width == StripWidth.Narrow) == (other.Width == StripWidth.Narrow));
+    }
+
     /// <summary>
-    /// What one metric shows. AnyTemperature keeps all metrics equally wide, even if RAM has no temperature.
+    /// What one item shows. What is true for any item means only those with the same look.
+    /// AnyTemperature keeps all metrics equally wide, even if RAM has no temperature.
     /// OnlyTemperature is for items that the user added: they have no load, so the temperature is the main number.
     /// TwoRows says that some item shows something above a temperature. The others then keep the same rows, even if one stays empty.
     /// The item may not be narrower than Least.
     /// </summary>
-    private readonly record struct Content(int LabelFont, int LabelWidth, bool Percent, bool Temperature, bool Graph, bool AnyTemperature, bool OnlyTemperature, bool TwoRows, int Least)
+    private readonly record struct Content(StripWidth Width, int LabelFont, int LabelWidth, bool Percent, bool Temperature, bool Graph, bool AnyTemperature, bool AnyGraph, bool OnlyTemperature, bool TwoRows, int Least)
     {
         public int AtLeast(int width) => Math.Max(width, Least);
         public TextRole MainRole => OnlyTemperature ? TextRole.Temperature : TextRole.Percent;
@@ -63,28 +74,35 @@ public sealed class StripLayout
         public bool SideTemperature => Temperature && !OnlyTemperature;
     }
 
-    private readonly StripEntry[] _visible;
-    private readonly bool _ramTemperature;
+    private readonly Look[] _looks;
+    /// <summary>Names of the built-in metrics. Without any on the strip it is all of them.</summary>
+    private readonly string[] _metricLabels;
+    /// <summary>Not all items have only numbers.</summary>
+    private readonly bool _mixed;
+    private readonly bool _temperatures, _ramTemperature;
     private readonly double _scale;
     private readonly int _height;
     private readonly Func<string, int, int> _measure;
-    private readonly StripWidth _width;
     private readonly StripPlacement _placement;
     /// <summary>No item may be narrower. In a stack all of them are as wide as the widest one.</summary>
     private readonly int _minimum;
     /// <summary>The width of a taskbar at a side of the screen, zero for any other.</summary>
     private readonly int _side;
 
-    private StripLayout(StripEntry[] visible, bool ramTemperature, double scale, int height, Func<string, int, int> measure, StripWidth width, StripPlacement placement, int minimum, int side)
+    private StripLayout(Look[] looks, AppSettings settings, bool ramTemperature, double scale, int height, Func<string, int, int> measure, int minimum, int side)
     {
-        (_visible, _ramTemperature, _scale, _height, _measure, _width, _placement, _side) = (visible, ramTemperature, scale, height, measure, width, placement, side);
+        (_looks, _temperatures, _placement) = (looks, settings.ShowTemperatures, settings.Placement);
+        (_ramTemperature, _scale, _height, _measure, _side) = (ramTemperature, scale, height, measure, side);
         _minimum = side > 0 ? Math.Max(1, side - 2 * Px(SideMargin)) : minimum;
+        _mixed = looks.Any(look => look.Style != StripStyle.Columns);
+        var metrics = looks.Where(look => look.IsMetric).Select(look => look.Entry).ToArray();
+        _metricLabels = (metrics.Length > 0 ? metrics : Enum.GetValues<MetricKind>().Select(StripEntry.For)).Select(entry => entry.Label).ToArray();
     }
 
     private bool Stacked => _side > 0 || _placement == StripPlacement.Vertical;
 
     /// <summary>
-    /// Lays the metrics out left to right. When they do not fit, the strip gets narrower, and at last it shows only numbers.
+    /// Lays the items out left to right. When they do not fit, the widest ones get narrower, and at last there are only numbers.
     /// A vertical strip has them below each other, all equally wide. So does one on a taskbar at a side of the screen,
     /// which has room only for numbers.
     /// </summary>
@@ -95,64 +113,59 @@ public sealed class StripLayout
     /// <param name="side">The width of a taskbar at a side of the screen, zero for any other.</param>
     public static StripPlan Build(AppSettings settings, bool ramTemperature, double scale, int height, int available, Func<string, int, int> measure, int side = 0)
     {
-        var visible = settings.Entries.Where(entry => entry.Visible).ToArray();
-        StripPlan Try(StripStyle style, StripWidth width, int minimum = 0) =>
-            new StripLayout(visible, ramTemperature, scale, height, measure, width, settings.Placement, minimum, side).Build(settings, style);
-        if (side > 0) return Try(StripStyle.Columns, StripWidth.Narrow);
-        if (settings.Placement == StripPlacement.Vertical)
+        var wished = settings.Entries.Where(entry => entry.Visible).Select(entry => new Look(entry, entry.Style ?? settings.Style, entry.Width ?? settings.Width)).ToArray();
+        StripPlan Try(IEnumerable<Look> looks, int minimum = 0) =>
+            new StripLayout(looks.ToArray(), settings, ramTemperature, scale, height, measure, minimum, side).Build();
+        var numbers = wished.Select(look => look with { Style = StripStyle.Columns, Width = StripWidth.Narrow });
+        if (side > 0) return Try(numbers);
+        if (settings.Placement == StripPlacement.Vertical) return Try(wished, Try(wished).Items.Select(item => item.Width).DefaultIfEmpty().Max());
+        for (var widest = wished.Select(look => look.Width).DefaultIfEmpty().Max(); widest >= StripWidth.Narrow; widest--)
         {
-            int widest = Try(settings.Style, settings.Width).Items.Select(item => item.Width).DefaultIfEmpty().Max();
-            return Try(settings.Style, settings.Width, widest);
-        }
-        for (var width = settings.Width; width >= StripWidth.Narrow; width--)
-        {
-            var plan = Try(settings.Style, width);
+            var plan = Try(wished.Select(look => look.Width > widest ? look with { Width = widest } : look));
             if (plan.Width <= available) return plan;
         }
-        return Try(StripStyle.Columns, StripWidth.Narrow);
+        return Try(numbers);
     }
 
-    private StripPlan Build(AppSettings settings, StripStyle style)
+    private StripPlan Build()
     {
-        var items = new List<StripItem>(_visible.Length);
-        bool anyTemperature = settings.ShowTemperatures && (_ramTemperature || _visible.Any(entry => entry.Metric is MetricKind.Cpu or MetricKind.Gpu));
-        bool HasNumber(StripEntry entry) => style == StripStyle.Columns || entry.Mode != DisplayMode.Graph;
-        bool HasTemperature(StripEntry entry) => entry.Metric is null ? HasNumber(entry) : settings.ShowTemperatures && (entry.Metric != MetricKind.Ram || _ramTemperature);
-        // Large numbers have the name above the temperature, the other looks have the load there.
-        bool twoRows = _visible.Any(entry => entry.Metric is not null && (style == StripStyle.Big || HasNumber(entry)) && HasTemperature(entry));
-        bool anyMetric = _visible.Any(entry => entry.Metric is not null);
-        var heights = new List<int>(_visible.Length);
+        var items = new List<StripItem>(_looks.Length);
+        var heights = new List<int>(_looks.Length);
         int padding = Px(Padding), x = padding, y = padding;
-        foreach (var entry in _visible)
+        foreach (var (index, look) in _looks.Index())
         {
-            bool added = entry.Metric is null;
-            int labelFont = Px(style is StripStyle.Line or StripStyle.Big ? 10 : 9);
-            string label = style == StripStyle.Vertical ? Shorten(entry.Label, labelFont, Px(VerticalBody)) : _side > 0 ? Shorten(entry.Label, labelFont, _minimum) : entry.Label;
+            var metrics = _looks.Where(other => other.IsMetric && other.IsLike(look)).ToArray();
+            bool added = !look.IsMetric, anyTemperature = metrics.Any(HasTemperature);
+            int labelFont = Px(look.Style is StripStyle.Line or StripStyle.Big || look.Style == StripStyle.Columns && _mixed ? 10 : 9);
+            string name = look.Entry.Label, label = look.Style == StripStyle.Vertical ? Shorten(name, labelFont, Px(VerticalBody)) : _side > 0 ? Shorten(name, labelFont, _minimum) : name;
             var content = new Content(
+                look.Width,
                 labelFont,
-                added ? _measure(label, labelFont) : MetricLabelWidth(labelFont),
-                Percent: HasNumber(entry) && !added,
-                Temperature: HasTemperature(entry),
-                Graph: style != StripStyle.Columns && entry.Mode != DisplayMode.Number,
-                anyTemperature && !added,
+                added ? Math.Max(_measure(label, labelFont), MetricLabelWidth(labelFont)) : MetricLabelWidth(labelFont),
+                Percent: look.HasNumber && !added,
+                Temperature: HasTemperature(look),
+                look.HasGraph,
+                AnyTemperature: anyTemperature && !added,
+                AnyGraph: _looks.Any(other => other.HasGraph && other.IsLike(look)),
                 OnlyTemperature: added,
-                twoRows,
+                // Large numbers have the name above the temperature, the other looks have the load there.
+                TwoRows: metrics.Any(metric => (metric.Style == StripStyle.Big || metric.HasNumber) && HasTemperature(metric)),
                 _minimum);
             // An added item is as wide as a built-in metric, so that everything in it is at the same place. Only a long name makes it wider.
-            if (added && anyMetric)
+            if (added && metrics.Length > 0)
             {
                 var metric = content with { LabelWidth = MetricLabelWidth(labelFont), Percent = content.Temperature, AnyTemperature = anyTemperature, OnlyTemperature = false };
-                content = content with { Least = Arrange(style, metric, []).Width };
+                content = content with { Least = Arrange(look.Style, metric, []).Width };
             }
             var texts = new List<TextBox>(3);
-            var (width, height, graph) = Arrange(style, content, texts);
-            if (items.Count > 0)
+            var (width, height, graph) = Arrange(look.Style, content, texts);
+            if (index > 0)
             {
                 if (Stacked) y += Px(StackGap);
-                else x += style == StripStyle.Columns ? Px(8, 12, 18) : Px(9, 15, 20);
+                else x += Math.Max(SpaceAround(_looks[index - 1]), SpaceAround(look));
             }
             int left = _side > 0 ? Math.Max(0, (_side - width) / 2) : x;
-            items.Add(Move(new(entry, label, 0, width, texts.ToArray(), graph), left, Stacked ? y : 0));
+            items.Add(Move(new(look.Entry, label, 0, width, texts.ToArray(), graph), left, Stacked ? y : 0));
             heights.Add(height);
             if (Stacked) y += height;
             else x += width;
@@ -160,10 +173,15 @@ public sealed class StripLayout
         if (_side > 0) return new(items.ToArray(), items.Select(item => item.Width).Append(_side).Max(), y + padding, []);
         if (Stacked) return new(items.ToArray(), x + _minimum + padding, y + padding, []);
         int total = _placement.IsOnTaskbar() ? _height : heights.DefaultIfEmpty().Max() + 2 * padding;
-        // Without a line the numbers of an item could belong to the next name as well.
-        LineBox[] lines = style == StripStyle.Vertical ? items.Zip(items.Skip(1), (item, next) => Between(item.X + item.Width, next.X, total)).ToArray() : [];
-        return new(items.Select((item, index) => Move(item, 0, Math.Max(0, (total - heights[index]) / 2))).ToArray(), x + padding, total, lines);
+        // Without a line the numbers behind a graph could belong to the next name as well.
+        var lines = items.Zip(items.Skip(1)).Where((_, index) => _looks[index].Style == StripStyle.Vertical).Select(pair => Between(pair.First.X + pair.First.Width, pair.Second.X, total));
+        return new(items.Select((item, index) => Move(item, 0, Math.Max(0, (total - heights[index]) / 2))).ToArray(), x + padding, total, lines.ToArray());
     }
+
+    /// <summary>An added item has nothing else than its temperature.</summary>
+    private bool HasTemperature(Look look) => look.Entry.Metric is { } metric ? _temperatures && (metric != MetricKind.Ram || _ramTemperature) : look.HasNumber;
+
+    private int SpaceAround(Look look) => look.Style == StripStyle.Columns ? Px(look.Width, 8, 12, 18) : Px(look.Width, 9, 15, 20);
 
     private LineBox Between(int left, int right, int total)
     {
@@ -182,11 +200,13 @@ public sealed class StripLayout
 
     private (int Width, int Height, GraphBox? Graph) Arrange(StripStyle style, Content show, List<TextBox> texts) => style switch
     {
-        StripStyle.Line when _width == StripWidth.Narrow => NarrowLine(show, texts),
+        StripStyle.Line when show.Width == StripWidth.Narrow => NarrowLine(show, texts),
         StripStyle.Line => Line(show, texts),
         StripStyle.Big => Big(show, texts),
         StripStyle.Overlay => Overlay(show, texts),
         StripStyle.Vertical => Vertical(show, texts),
+        // Below other looks a name and its numbers are beside each other, in the columns of the others.
+        _ when _mixed && Stacked => Arrange(StripStyle.Line, show with { TwoRows = show.Percent && show.Temperature }, texts),
         _ => Columns(show, texts),
     };
 
@@ -225,7 +245,7 @@ public sealed class StripLayout
         int width = show.AtLeast(Math.Max(upperWidth, (show.Graph ? graph + gap : 0) + temperature));
         if (Stacked) graph = width - temperature - gap;
         // Items next to each other have common rows, also those that leave one empty.
-        bool anyGraph = show.Graph || !Stacked && _visible.Any(entry => entry.Mode != DisplayMode.Number);
+        bool anyGraph = show.Graph || !Stacked && show.AnyGraph;
         int lower = anyGraph ? graphHeight : show.Temperature || !Stacked ? row : 0;
         if (show.Percent) texts.Add(new(TextRole.Percent, font, width - percent, 0, percent, row, TextAlign.Right));
         if (show.Temperature) texts.Add(new(TextRole.Temperature, font, show.Graph ? graph + gap : width - temperature, lowerTop, temperature, lower, TextAlign.Right));
@@ -234,7 +254,7 @@ public sealed class StripLayout
 
     private (int Width, int Height, GraphBox? Graph) Big(Content show, List<TextBox> texts)
     {
-        int bigFont = Px(17, 20, 20), font = Px(11);
+        int bigFont = Px(show.Width, 17, 20, 20), font = Px(11);
         int number = PercentWidth(bigFont), side = show.LabelWidth, sideX = show.Main ? number + Px(Gap) : 0;
         if (show.AnyTemperature) side = Math.Max(side, TemperatureWidth(font));
         int main = Px(20), sideRow = Px(9), space = Px(6), bar = Px(3);
@@ -249,10 +269,10 @@ public sealed class StripLayout
     {
         int font = Px(10), bigFont = Px(17);
         int label = show.LabelWidth, temperature = TemperatureWidth(font), number = MainWidth(show, bigFont);
-        int edge = Px(4, 5, 5), tile = Px(ContentHeight), firstRow = Px(8);
-        int width = show.AtLeast(Math.Max(Px(50, 72, 72), 2 * edge + Math.Max(label + Px(Gap) + temperature, number)) + WiderGraph(show));
-        texts.Add(new(TextRole.Label, show.LabelFont, edge, edge, label, firstRow, TextAlign.Left));
-        if (show.SideTemperature) texts.Add(new(TextRole.Temperature, font, width - edge - temperature, edge, temperature, firstRow, TextAlign.Right));
+        int edge = Px(show.Width, 4, 5, 5), top = Px(5), tile = Px(ContentHeight), firstRow = Px(8);
+        int width = show.AtLeast(Math.Max(Px(show.Width, 50, 72, 72), 2 * edge + Math.Max(label + Px(Gap) + temperature, number)) + WiderGraph(show));
+        texts.Add(new(TextRole.Label, show.LabelFont, edge, top, label, firstRow, TextAlign.Left));
+        if (show.SideTemperature) texts.Add(new(TextRole.Temperature, font, width - edge - temperature, top, temperature, firstRow, TextAlign.Right));
         if (show.Main) texts.Add(new(show.MainRole, bigFont, edge, Px(18), number, Px(17), TextAlign.Left));
         return (width, tile, show.Graph ? new(GraphKind.Backdrop, 0, 0, width, tile) : null);
     }
@@ -262,7 +282,7 @@ public sealed class StripLayout
         int font = Px(13), gap = Px(Gap), body = Px(VerticalBody);
         int label = Px(9), width = label;
         texts.Add(new(TextRole.Label, show.LabelFont, 0, 0, label, body, TextAlign.Center, Vertical: true));
-        int graph = Px(22, 43, 43) + WiderGraph(show), values = Math.Max(PercentWidth(font), TemperatureWidth(font));
+        int graph = Px(show.Width, 22, 43, 43) + WiderGraph(show), values = Math.Max(PercentWidth(font), TemperatureWidth(font));
         if (show.Graph) width += gap + graph;
         if (show.Percent || show.Temperature) width += gap + values;
         width = show.AtLeast(width);
@@ -277,8 +297,10 @@ public sealed class StripLayout
         int width = Math.Max(show.LabelWidth, MainWidth(show, font));
         if (show.Temperature) width = Math.Max(width, TemperatureWidth(smallFont));
         width = show.AtLeast(width);
-        int label = Px(8), space = Px(4), values = Px(24);
         bool twoRows = show.TwoRows;
+        // Next to another look the name is in the row of the other names, and the number is where the line style has its graph. Two numbers start higher.
+        int label = Px(_mixed ? 11 : 8), space = Px(4), values = Px(_mixed ? 20 : 24);
+        if (_mixed && twoRows) (space, values) = (Px(1), space + values - Px(1));
         // Items below each other have no common rows, an empty one would only be a hole.
         if (Stacked && !(show.Percent && show.Temperature)) (twoRows, values) = (false, values / 2);
         texts.Add(new(TextRole.Label, show.LabelFont, 0, 0, width, label, TextAlign.Center));
@@ -296,12 +318,12 @@ public sealed class StripLayout
 
     private int Px(double size) => Math.Max(1, (int)Math.Round(size * _scale));
 
-    private int Px(double narrow, double normal, double wide) => Px(_width switch { StripWidth.Narrow => narrow, StripWidth.Wide => wide, _ => normal });
+    private int Px(StripWidth width, double narrow, double normal, double wide) => Px(width switch { StripWidth.Narrow => narrow, StripWidth.Wide => wide, _ => normal });
 
-    private int WiderGraph(Content show) => _width == StripWidth.Wide && show.Graph ? Px(35) : 0;
+    private int WiderGraph(Content show) => show.Width == StripWidth.Wide && show.Graph ? Px(35) : 0;
 
-    /// <summary>The built-in metrics are equally wide. An added one is as wide as its own name needs.</summary>
-    private int MetricLabelWidth(int font) => _visible.Where(entry => entry.Metric is not null).Max(entry => _measure(entry.Label, font));
+    /// <summary>All items have at least this much room for the name, so only a long one makes an item wider.</summary>
+    private int MetricLabelWidth(int font) => _metricLabels.Max(label => _measure(label, font));
 
     private string Shorten(string text, int font, int width)
     {

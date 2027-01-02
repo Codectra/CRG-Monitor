@@ -41,6 +41,43 @@ public class AppSettingsTests
         Assert.False(AppSettings.Parse("").AdminTemperatures); // asking for administrator rights is never a default
     }
 
+    /// <summary>Older versions skip a line they do not know, so their line with the item stays as it was.</summary>
+    [Fact]
+    public void An_item_keeps_a_look_of_its_own()
+    {
+        var s = new AppSettings();
+        s.Add("disk:A B=C", "SSD");
+        Assert.DoesNotContain("itemlook", s.Serialize());
+        string before = s.Serialize();
+        s.Update(s.Find("gpu")! with { Width = StripWidth.Wide });
+        s.Update(s.Find("disk:A B=C")! with { Style = StripStyle.Columns, Graph = GraphStyle.Blocks, Width = StripWidth.Narrow });
+        Assert.Equal(before.Split('\n'), s.Serialize().Split('\n').Where(line => !line.StartsWith("itemlook=")));
+        Assert.Contains("itemlook=gpu;;;wide\n", s.Serialize());
+        Assert.Contains("itemlook=disk:A B=C;columns;blocks;narrow\n", s.Serialize());
+        foreach (var style in Enum.GetValues<StripStyle>())
+            foreach (var graph in Enum.GetValues<GraphStyle>())
+                foreach (var width in Enum.GetValues<StripWidth>())
+                {
+                    s.Update(s.Find("cpu")! with { Style = style, Graph = graph, Width = width });
+                    Assert.Equal(s.Entries.Where(entry => entry.Id != "disk:A B=C"), AppSettings.Parse(s.Serialize()).Entries.Where(entry => entry.Metric is not null));
+                }
+    }
+
+    [Theory]
+    [InlineData("itemlook=cpu;big;bars;wide", StripStyle.Big, GraphStyle.Bars, StripWidth.Wide)]
+    [InlineData("itemlook=cpu;huge;;narrow", null, null, StripWidth.Narrow)]
+    [InlineData("itemlook=cpu;2;1;0", null, null, null)]
+    [InlineData("itemlook=cpu;big", StripStyle.Big, null, null)]
+    [InlineData("itemlook=board:1;big;bars;wide", null, null, null)]
+    [InlineData("itemlook=", null, null, null)]
+    public void Only_known_looks_of_known_items_are_read(string line, StripStyle? style, GraphStyle? graph, StripWidth? width)
+    {
+        var s = AppSettings.Parse("item=cpu;on;both\n" + line);
+        Assert.Equal(new("cpu") { Style = style, Graph = graph, Width = width }, s.Find("cpu"));
+        Assert.Equal(["cpu", "gpu", "ram"], Ids(s));
+        Assert.Equal((StripStyle.Line, GraphStyle.AreaLine, StripWidth.Normal), (s.Style, s.Graph, s.Width));
+    }
+
     [Theory]
     [InlineData("0.5", 500)]
     [InlineData("1", 1000)]

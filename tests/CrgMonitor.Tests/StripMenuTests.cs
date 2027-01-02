@@ -77,7 +77,7 @@ public partial class StripMenuTests
         {
             var settings = WithDisk();
             Assert.True(MenuCommand.Apply(settings, item.Command, Sensors, (_, name) => name + "!", out _), item.Text);
-            bool isChoice = item.Command is >= MenuCommand.Refresh and < MenuCommand.Add;
+            bool isChoice = item.Command is >= MenuCommand.Refresh and < MenuCommand.Add || MenuCommand.IsAppearance(item.Command);
             if (isChoice) Assert.True(Read(settings).SelectMany(row => row.Leaves).Single(row => row.Command == item.Command).IsChecked, item.Text);
         }
     }
@@ -164,8 +164,52 @@ public partial class StripMenuTests
     public void Choices_without_an_effect_are_disabled(StripStyle style, bool modes, bool graphs)
     {
         var rows = Read(new() { Style = style });
-        Assert.Equal(graphs, rows.Single(row => row.Text == MenuTexts.For(Language.English).GraphType).Enabled);
-        Assert.Equal(modes, rows[0].Children.Single(row => row.Command == MenuCommand.Entry(0, MenuCommand.Mode)).Enabled);
+        Assert.Equal((true, graphs, true), (Row(rows, "Look").Enabled, Row(rows, "Graph type").Enabled, Row(rows, "Width").Enabled));
+        Assert.Equal((true, graphs, true, modes), LooksOf(rows[0]));
+    }
+
+    private static Item Row(List<Item> rows, string text) => rows.Single(row => row.Text == text);
+
+    /// <summary>What can be chosen for one item.</summary>
+    private static (bool Look, bool Graph, bool Width, bool Content) LooksOf(Item item) =>
+        (Row(item.Children, "Look").Enabled, Row(item.Children, "Graph type").Enabled, Row(item.Children, "Width").Enabled, Row(item.Children, "Content").Enabled);
+
+    [Fact]
+    public void Every_item_can_have_a_look_of_its_own()
+    {
+        var settings = WithDisk();
+        settings.Update(settings.Entries[3] with { Style = StripStyle.Big, Width = StripWidth.Narrow, Mode = DisplayMode.Number });
+        foreach (var (index, item) in Read(settings).Take(4).Index())
+        {
+            string[] rows = ["Show", "Look", "Graph type", "Width", "Content", "Move left", "Move right"];
+            Assert.Equal(rows, item.Children.Take(rows.Length).Select(row => row.Text));
+            void Check(string row, string chosen, params string[] choices)
+            {
+                var all = Row(item.Children, row).Children;
+                Assert.Equal(choices, all.Select(choice => choice.Text));
+                Assert.Equal([chosen], all.Where(choice => choice.IsChecked).Select(choice => choice.Text));
+            }
+            bool disk = index == 3;
+            Check("Look", disk ? "Large percentages" : "Same as the strip", "Same as the strip", "Text above the graph", "Large percentages", "Text over the graph", "Vertical name", "Numbers only");
+            Check("Graph type", "Same as the strip", "Same as the strip", "Area with line", "Area", "Line", "Bars", "Blocks");
+            Check("Width", disk ? "Narrow" : "Same as the strip", "Same as the strip", "Narrow", "Normal", "Wide");
+            Check("Content", disk ? "Number" : "Number and graph", "Number", "Graph", "Number and graph");
+        }
+    }
+
+    [Fact]
+    public void What_has_an_effect_depends_on_the_look_of_the_item()
+    {
+        var settings = new AppSettings { Style = StripStyle.Columns };
+        settings.Update(settings.Entries[0] with { Style = StripStyle.Line });
+        settings.Update(settings.Entries[1] with { Style = StripStyle.Big });
+        var rows = Read(settings);
+        Assert.Equal([(true, true, true, true), (true, false, true, true), (true, false, true, false)], rows.Take(3).Select(LooksOf));
+        Assert.True(Row(rows, "Graph type").Enabled); // the first item has the type of the whole strip
+        settings.Update(settings.Entries[0] with { Graph = GraphStyle.Bars });
+        Assert.False(Row(Read(settings), "Graph type").Enabled);
+        settings.Update(settings.Entries[0] with { Mode = DisplayMode.Number });
+        Assert.Equal((true, false, true, true), LooksOf(Read(settings)[0])); // there is no graph
     }
 
     [Fact]
@@ -226,7 +270,7 @@ public partial class StripMenuTests
                 bool offered = !(side && placement.IsOnTaskbar());
                 foreach (string row in (string[])["Look", "Graph type", "Width"]) Assert.Equal(offered, rows.Single(item => item.Text == row).Enabled);
                 foreach (string row in (string[])["Placement", "Colors"]) Assert.True(rows.Single(item => item.Text == row).Enabled);
-                Assert.Equal(offered, rows[0].Children.Single(row => row.Text == "Graph").Enabled);
+                Assert.Equal((offered, offered, offered, offered), LooksOf(rows[0]));
             }
     }
 
@@ -359,7 +403,7 @@ public partial class StripMenuTests
         var settings = WithDisk();
         WithMenu(settings, Sensors, (menu, marks) =>
         {
-            foreach (int command in Enumerable.Range(0, MenuCommand.Placement).Where(MenuCommand.IsAppearance).SelectMany(command => (int[])[command, MenuCommand.Style]))
+            foreach (int command in Enumerable.Range(0, MenuCommand.Entry(4, 0)).Where(MenuCommand.IsAppearance).SelectMany(command => (int[])[command, MenuCommand.Style]))
             {
                 MenuCommand.Apply(settings, command, Sensors, (_, _) => null, out _);
                 StripMenu.Refresh(menu, settings, side);
@@ -382,7 +426,7 @@ public partial class StripMenuTests
             return ReadItems(menu);
         });
         Assert.Equal(["CPU", "GPU", "RAM", "Add temperature"], rows.Take(4).Select(row => row.Text));
-        Assert.All(rows.Take(3), row => Assert.False(row.Children.Single(choice => choice.Text == "Graph").Enabled));
+        Assert.All(rows.Take(3), row => Assert.Equal((true, false, true, false), LooksOf(row)));
     }
 
     [Fact]

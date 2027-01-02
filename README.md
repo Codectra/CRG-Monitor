@@ -15,7 +15,7 @@ The load and temperature of the CPU, GPU, RAM and drive, right on the taskbar of
 
 - **Light:** two native programs, no framework, together under 20 MB of memory and about 1 % of one core.
 - **Any temperature:** motherboard sensors, NVMe drives or single memory modules, with your own names and red limits.
-- **Your look:** 5 layouts, 3 widths, 5 graph types and 5 color sets, for dark and light taskbars.
+- **Your look:** 5 layouts, 3 widths, 5 graph types and 5 color sets, for dark and light taskbars. Any item can look different from the others.
 - **On the taskbar or off it:** left, center or right, in the free places between the icons of a taskbar at any edge of the screen. With a full taskbar, let the strip float in any corner of any screen, horizontally or vertically.
 - **14 languages.**
 - **Updates in one click,** signed by the author. It looks for them once a day, or when you ask it to. Nothing installs by itself.
@@ -41,7 +41,7 @@ Or download `CrgMonitorSetup.exe` from the [latest release](../../releases/lates
 Right-click the strip:
 
 - **Drag** an item by its dots to move it.
-- **Each item** shows a number, a graph, both, or nothing.
+- **Each item** shows a number, a graph, both, or nothing. It can also have a look, graph type and width of its own, for example only a number for an SSD, whose temperature changes slowly.
 - **Add temperature** lists every sensor with its value now. Name it and choose when it turns red. Motherboards rarely say what a sensor measures, so compare the value with what you expect.
 - **Placement:** on the taskbar at the left, in the center or at the right, always in the closest free place between the icons, or floating, horizontal or vertical. On a taskbar at the left or right edge of the screen the strip shows numbers below each other. Drag a floating strip with the left button, close to an edge or a corner it snaps to it. It stays above other windows and hides while an app covers the whole screen. When another program hides the taskbar of Windows, the strip floats by itself until the taskbar is back, and the places on the taskbar are gray in the menu.
 - **Width:** narrow leaves room for icons, wide has longer graphs. If there is less room between the icons, or the strip would take over 40 % of the taskbar, it narrows itself.
