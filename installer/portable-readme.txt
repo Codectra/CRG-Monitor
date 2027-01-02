@@ -26,10 +26,10 @@ service the portable version shows these temperatures too, and the menu does not
 The load, the GPU temperature and the temperature of NVMe drives work without all this.
 
 NEW VERSION
-The menu offers a new version. One click downloads it, checks the signature of the author, replaces the program and starts it
-again, your settings stay. You can turn off the check for updates in the menu. To do it by hand, choose Exit, download
-CrgMonitorPortable.zip from https://github.com/Codectra/CRG-Monitor/releases/latest and unpack it over the old files. Your
-settings in the folder "data" are not in the .zip, so they stay.
+The program looks for a new version once a day, which you can turn off in the menu, or when you choose "Check for updates now".
+One click downloads it, checks the signature of the author, replaces the program and starts it again, your settings stay. To do
+it by hand, choose Exit, download CrgMonitorPortable.zip from https://github.com/Codectra/CRG-Monitor/releases/latest and unpack
+it over the old files. Your settings in the folder "data" are not in the .zip, so they stay.
 
 ANOTHER COMPUTER
 Choose Exit and copy the whole folder. If you have added the temperature of a drive and the other computer has a different

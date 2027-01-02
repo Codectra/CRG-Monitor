@@ -145,6 +145,7 @@ public sealed class PortableTests : IDisposable
             Assert.Contains(text, readme);
         Assert.Contains(MenuTexts.For(Language.English).Autostart, readme);
         Assert.Contains(MenuTexts.For(Language.English).AdminTemperatures, readme);
+        Assert.Contains($"\"{MenuTexts.For(Language.English).CheckNow}\"", readme);
         Assert.Contains($"\"{Path.GetFileName(Path.GetDirectoryName(PortableTemperatures.Reader))}\"", readme);
         Assert.Contains(MenuTexts.For(Language.English).Exit, readme);
     }
