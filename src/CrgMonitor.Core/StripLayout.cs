@@ -8,7 +8,7 @@ public enum StripStyle
     Big,
     /// <summary>Text drawn over the graph.</summary>
     Overlay,
-    /// <summary>Label turned sideways, then the values and the graph at the same height.</summary>
+    /// <summary>Label turned sideways, then the graph and the values at the same height.</summary>
     Vertical,
     /// <summary>Numbers only, in narrow columns.</summary>
     Columns,
@@ -31,7 +31,10 @@ public readonly record struct GraphBox(GraphKind Kind, int X, int Y, int Width, 
 /// <param name="Label">The name of the item, shortened if it does not fit.</param>
 public sealed record StripItem(StripEntry Entry, string Label, int X, int Width, TextBox[] Texts, GraphBox? Graph);
 
-public sealed record StripPlan(StripItem[] Items, int Width, int Height);
+public readonly record struct LineBox(int X, int Y, int Width, int Height);
+
+/// <param name="Lines">They separate items that would be hard to tell apart.</param>
+public sealed record StripPlan(StripItem[] Items, int Width, int Height, LineBox[] Lines);
 
 /// <summary>
 /// Decides where everything in the strip goes. Sizes in this file are pixels at 100 % scaling.
@@ -49,8 +52,9 @@ public sealed class StripLayout
     /// <summary>
     /// What one metric shows. AnyTemperature keeps all metrics equally wide, even if RAM has no temperature.
     /// OnlyTemperature is for items that the user added: they have no load, so the temperature is the main number.
+    /// TwoRows says that some item shows a load above a temperature. The others then have their only number in the same row.
     /// </summary>
-    private readonly record struct Content(int LabelFont, int LabelWidth, bool Percent, bool Temperature, bool Graph, bool AnyTemperature, bool OnlyTemperature)
+    private readonly record struct Content(int LabelFont, int LabelWidth, bool Percent, bool Temperature, bool Graph, bool AnyTemperature, bool OnlyTemperature, bool TwoRows)
     {
         public TextRole MainRole => OnlyTemperature ? TextRole.Temperature : TextRole.Percent;
         public bool Main => OnlyTemperature ? Temperature : Percent;
@@ -110,21 +114,25 @@ public sealed class StripLayout
     {
         var items = new List<StripItem>(_visible.Length);
         bool anyTemperature = settings.ShowTemperatures && (_ramTemperature || _visible.Any(entry => entry.Metric is MetricKind.Cpu or MetricKind.Gpu));
+        bool HasNumber(StripEntry entry) => style == StripStyle.Columns || entry.Mode != DisplayMode.Graph;
+        bool HasTemperature(StripEntry entry) => entry.Metric is null ? HasNumber(entry) : settings.ShowTemperatures && (entry.Metric != MetricKind.Ram || _ramTemperature);
+        bool twoRows = _visible.Any(entry => entry.Metric is not null && HasNumber(entry) && HasTemperature(entry));
         var heights = new List<int>(_visible.Length);
         int padding = Px(Padding), x = padding, y = padding;
         foreach (var entry in _visible)
         {
-            bool added = entry.Metric is null, number = style == StripStyle.Columns || entry.Mode != DisplayMode.Graph;
+            bool added = entry.Metric is null;
             int labelFont = Px(style is StripStyle.Line or StripStyle.Big ? 10 : 9);
             string label = style == StripStyle.Vertical ? Shorten(entry.Label, labelFont, Px(VerticalBody)) : _side > 0 ? Shorten(entry.Label, labelFont, _minimum) : entry.Label;
             var content = new Content(
                 labelFont,
                 added ? _measure(label, labelFont) : MetricLabelWidth(labelFont),
-                Percent: number && !added,
-                Temperature: added ? number : settings.ShowTemperatures && (entry.Metric != MetricKind.Ram || _ramTemperature),
+                Percent: HasNumber(entry) && !added,
+                Temperature: HasTemperature(entry),
                 Graph: style != StripStyle.Columns && entry.Mode != DisplayMode.Number,
                 anyTemperature && !added,
-                OnlyTemperature: added);
+                OnlyTemperature: added,
+                twoRows);
             var texts = new List<TextBox>(3);
             var (width, height, graph) = style switch
             {
@@ -146,10 +154,18 @@ public sealed class StripLayout
             if (Stacked) y += height;
             else x += width;
         }
-        if (_side > 0) return new(items.ToArray(), items.Select(item => item.Width).Append(_side).Max(), y + padding);
-        if (Stacked) return new(items.ToArray(), x + _minimum + padding, y + padding);
+        if (_side > 0) return new(items.ToArray(), items.Select(item => item.Width).Append(_side).Max(), y + padding, []);
+        if (Stacked) return new(items.ToArray(), x + _minimum + padding, y + padding, []);
         int total = _placement.IsOnTaskbar() ? _height : heights.DefaultIfEmpty().Max() + 2 * padding;
-        return new(items.Select((item, index) => Move(item, 0, Math.Max(0, (total - heights[index]) / 2))).ToArray(), x + padding, total);
+        // Without a line the numbers of an item could belong to the next name as well.
+        LineBox[] lines = style == StripStyle.Vertical ? items.Zip(items.Skip(1), (item, next) => Between(item.X + item.Width, next.X, total)).ToArray() : [];
+        return new(items.Select((item, index) => Move(item, 0, Math.Max(0, (total - heights[index]) / 2))).ToArray(), x + padding, total, lines);
+    }
+
+    private LineBox Between(int left, int right, int total)
+    {
+        int width = Px(1), height = Px(VerticalBody);
+        return new(left + (right - left - width) / 2, Math.Max(0, (total - height) / 2), width, height);
     }
 
     private static StripItem Move(StripItem item, int x, int y) => item with
@@ -177,19 +193,30 @@ public sealed class StripLayout
         return show.Graph ? (width, row + space + graph, new(GraphKind.Solid, 0, row + space, width, graph)) : (width, row, null);
     }
 
-    /// <summary>The text above the graph decides how wide an item is. So the temperature moves down next to the graph.</summary>
+    /// <summary>The text above the graph decides how wide an item is. So temperatures move down next to the graph when there are loads too.</summary>
     private (int Width, int Height, GraphBox? Graph) NarrowLine(Content show, List<TextBox> texts)
     {
-        int font = Px(12), gap = Px(Gap), main = MainWidth(show, font), temperature = TemperatureWidth(font);
-        int width = AtLeastMinimum(show.LabelWidth + gap + main);
-        bool moved = show.Main && show.SideTemperature;
-        int row = Px(11), space = Px(4), lower = show.Graph ? Px(20) : moved ? row : 0;
-        int lowerTop = row + space;
+        int font = Px(12), gap = Px(Gap), percent = PercentWidth(font), temperature = TemperatureWidth(font);
+        int row = Px(11), lowerTop = row + Px(4), graphHeight = Px(20);
         texts.Add(new(TextRole.Label, show.LabelFont, 0, 0, show.LabelWidth, row, TextAlign.Left));
-        if (show.Main) texts.Add(new(show.MainRole, font, width - main, 0, main, row, TextAlign.Right));
-        if (moved) texts.Add(new(TextRole.Temperature, font, width - temperature, lowerTop, temperature, lower, TextAlign.Right));
-        else if (show.SideTemperature) texts.Add(new(TextRole.Temperature, font, width - temperature, 0, temperature, row, TextAlign.Right));
-        return (width, lower > 0 ? lowerTop + lower : row, show.Graph ? new(GraphKind.Solid, 0, lowerTop, moved ? width - temperature - gap : width, lower) : null);
+        if (!show.TwoRows)
+        {
+            int main = MainWidth(show, font), whole = AtLeastMinimum(show.LabelWidth + gap + main);
+            if (show.Main) texts.Add(new(show.MainRole, font, whole - main, 0, main, row, TextAlign.Right));
+            else if (show.SideTemperature) texts.Add(new(TextRole.Temperature, font, whole - temperature, 0, temperature, row, TextAlign.Right));
+            return show.Graph ? (whole, lowerTop + graphHeight, new(GraphKind.Solid, 0, lowerTop, whole, graphHeight)) : (whole, row, null);
+        }
+
+        // All graphs are as wide as what a temperature leaves of a built-in metric.
+        int upperWidth = show.LabelWidth + (show.OnlyTemperature ? 0 : gap + percent), graph = MetricLabelWidth(show.LabelFont) + percent - temperature;
+        int width = AtLeastMinimum(Math.Max(upperWidth, (show.Graph ? graph + gap : 0) + temperature));
+        if (Stacked) graph = width - temperature - gap;
+        // Items next to each other have common rows, also those that leave one empty.
+        bool anyGraph = show.Graph || !Stacked && _visible.Any(entry => entry.Mode != DisplayMode.Number);
+        int lower = anyGraph ? graphHeight : show.Temperature || !Stacked ? row : 0;
+        if (show.Percent) texts.Add(new(TextRole.Percent, font, width - percent, 0, percent, row, TextAlign.Right));
+        if (show.Temperature) texts.Add(new(TextRole.Temperature, font, show.Graph ? graph + gap : width - temperature, lowerTop, temperature, lower, TextAlign.Right));
+        return (width, lower > 0 ? lowerTop + lower : row, show.Graph ? new(GraphKind.Solid, 0, lowerTop, graph, lower) : null);
     }
 
     private (int Width, int Height, GraphBox? Graph) Big(Content show, List<TextBox> texts)
@@ -220,17 +247,15 @@ public sealed class StripLayout
     private (int Width, int Height, GraphBox? Graph) Vertical(Content show, List<TextBox> texts)
     {
         int font = Px(13), gap = Px(Gap), body = Px(VerticalBody);
-        int width = Px(9);
-        texts.Add(new(TextRole.Label, show.LabelFont, 0, 0, width, body, TextAlign.Center, Vertical: true));
-        if (show.Percent || show.Temperature)
-        {
-            int values = Math.Max(PercentWidth(font), TemperatureWidth(font));
-            AddValues(show, texts, font, font, width + gap, 0, values, body, TextAlign.Left);
-            width += gap + values;
-        }
-        if (!show.Graph) return (AtLeastMinimum(width), body, null);
-        int graph = Math.Max(Px(22, 43, 43) + WiderGraph(show), _minimum - width - gap);
-        return (width + gap + graph, body, new(GraphKind.Solid, width + gap, 0, graph, body));
+        int label = Px(9), width = label;
+        texts.Add(new(TextRole.Label, show.LabelFont, 0, 0, label, body, TextAlign.Center, Vertical: true));
+        int graph = Px(22, 43, 43) + WiderGraph(show), values = Math.Max(PercentWidth(font), TemperatureWidth(font));
+        if (show.Graph) width += gap + graph;
+        if (show.Percent || show.Temperature) width += gap + values;
+        width = AtLeastMinimum(width);
+        // At the right edge, so that the numbers of a stack are in one column even if an item has no graph.
+        AddValues(show, texts, show.TwoRows, font, font, width - values, 0, values, body, TextAlign.Left);
+        return (width, body, show.Graph ? new(GraphKind.Solid, label + gap, 0, graph, body) : null);
     }
 
     private (int Width, int Height, GraphBox? Graph) Columns(Content show, List<TextBox> texts)
@@ -240,16 +265,18 @@ public sealed class StripLayout
         if (show.Temperature) width = Math.Max(width, TemperatureWidth(smallFont));
         width = AtLeastMinimum(width);
         int label = Px(8), space = Px(4), values = Px(24);
+        bool twoRows = show.TwoRows;
+        // Items below each other have no common rows, an empty one would only be a hole.
+        if (Stacked && !(show.Percent && show.Temperature)) (twoRows, values) = (false, values / 2);
         texts.Add(new(TextRole.Label, show.LabelFont, 0, 0, width, label, TextAlign.Center));
-        AddValues(show, texts, font, smallFont, 0, label + space, width, values, TextAlign.Center);
+        AddValues(show, texts, twoRows, font, smallFont, 0, label + space, width, values, TextAlign.Center);
         return (width, label + space + values, null);
     }
 
-    /// <summary>The load above the temperature, or the only one of them centered.</summary>
-    private static void AddValues(Content show, List<TextBox> texts, int percentFont, int temperatureFont, int x, int y, int width, int height, TextAlign align)
+    /// <summary>The load above the temperature, or the only one of them centered when no item has both.</summary>
+    private static void AddValues(Content show, List<TextBox> texts, bool twoRows, int percentFont, int temperatureFont, int x, int y, int width, int height, TextAlign align)
     {
-        bool both = show.Percent && show.Temperature;
-        int row = both ? height / 2 : height;
+        int row = twoRows ? height / 2 : height;
         if (show.Percent) texts.Add(new(TextRole.Percent, percentFont, x, y, width, row, align));
         if (show.Temperature) texts.Add(new(TextRole.Temperature, temperatureFont, x, y + height - row, width, row, align));
     }
