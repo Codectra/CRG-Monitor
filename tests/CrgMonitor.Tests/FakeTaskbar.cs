@@ -12,11 +12,14 @@ internal sealed unsafe partial class FakeTaskbar : IDisposable
     /// <summary>Different in every process, so that tests running at the same time do not find each other.</summary>
     public static readonly string ClassName = "CrgMonitorTestTaskbar" + Environment.ProcessId;
 
-    private const int Left = -20000, Top = -20000, Width = 3000, Height = 48;
+    private const int Left = -20000, Top = -20000, Length = 3000, Height = 48;
+    /// <summary>A button by the clock has such a class in Windows 11.</summary>
+    private const string TrayButton = "SystemTray.TestButton";
 
     private readonly BlockingCollection<Action> _work = [];
     private readonly Thread _thread;
     private nint _bar, _tray, _other;
+    private bool _side;
 
     static FakeTaskbar()
     {
@@ -29,6 +32,14 @@ internal sealed unsafe partial class FakeTaskbar : IDisposable
                     Instance = Native.GetModuleHandleW(0),
                     ClassName = className,
                 });
+        WndClass button;
+        Assert.NotEqual(0, GetClassInfoW(0, "Button", &button));
+        button.Instance = Native.GetModuleHandleW(0);
+        fixed (char* className = TrayButton)
+        {
+            button.ClassName = className;
+            Native.RegisterClassW(button);
+        }
     }
 
     public FakeTaskbar()
@@ -38,26 +49,66 @@ internal sealed unsafe partial class FakeTaskbar : IDisposable
         Create();
     }
 
-    /// <summary>Where the strip has to end.</summary>
+    /// <summary>Where the icons next to the clock start. A strip next to them ends there.</summary>
     public Point TrayCorner { get; private set; }
 
     public int BarHeight { get; private set; }
 
-    public void Create(int height = Height) => Do(() =>
+    /// <param name="height">The width of a taskbar at a side of the screen.</param>
+    /// <param name="side">At the left or the right edge of the screen.</param>
+    public void Create(int height = Height, bool side = false) => Do(() =>
     {
-        nint instance = Native.GetModuleHandleW(0);
-        (TrayCorner, BarHeight) = (new(Left + 2500, Top), height);
+        (_side, BarHeight) = (side, height);
+        TrayCorner = At(2500);
+        var (width, tall) = side ? (height, Length) : (Length, height);
         // Always on top, like the real one.
-        _bar = Native.CreateWindowExW(Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOPMOST, ClassName, "", Native.WS_POPUP, Left, Top, Width, height, 0, 0, instance, 0);
-        _tray = Native.CreateWindowExW(0, "TrayNotifyWnd", "", 0x50000000, 2500, 0, 500, height, _bar, 0, instance, 0); // child, visible
+        _bar = Native.CreateWindowExW(Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOPMOST, ClassName, "", Native.WS_POPUP, Left, Top, width, tall, 0, 0, Native.GetModuleHandleW(0), 0);
+        _tray = CreateChild("TrayNotifyWnd", 2500, 500);
         Native.ShowWindow(_bar, Native.SW_SHOWNOACTIVATE);
     });
 
-    public void MoveTray(int left) => Do(() =>
+    /// <summary>A place on the taskbar by its distance from the start.</summary>
+    public Point At(int start) => _side ? new(Left, Top + start) : new(Left + start, Top);
+
+    public void MoveTray(int start) => Do(() =>
     {
-        TrayCorner = new(Left + left, Top);
-        MoveWindow(_tray, left, 0, Width - left, BarHeight, false);
+        TrayCorner = At(start);
+        Move(_tray, start, Length - start);
     });
+
+    /// <summary>Adds a button that an app or Windows itself has on the taskbar.</summary>
+    /// <param name="byTheClock">One of the icons next to the clock in Windows 11.</param>
+    public nint AddButton(int start, int length, bool byTheClock = false)
+    {
+        nint button = 0;
+        Do(() => button = CreateChild(byTheClock ? TrayButton : "Button", start, length));
+        return button;
+    }
+
+    public void MoveButton(nint button, int start, int length) => Do(() => Move(button, start, length));
+
+    public void RemoveButton(nint button) => Do(() => Native.DestroyWindow(button));
+
+    /// <summary>Puts the whole taskbar elsewhere, like when it hides itself.</summary>
+    public void Shift(int x, int y) => Do(() => Native.SetWindowPos(_bar, 0, Left + x, Top + y, 0, 0, NoSize | NoOrder | Native.SWP_NOACTIVATE));
+
+    private nint CreateChild(string className, int start, int length)
+    {
+        var (x, y, width, height) = Child(start, length);
+        nint child = Native.CreateWindowExW(0, className, "", 0x50000000, x, y, width, height, _bar, 0, Native.GetModuleHandleW(0), 0); // child, visible
+        Assert.NotEqual(0, child);
+        return child;
+    }
+
+    private void Move(nint child, int start, int length)
+    {
+        var (x, y, width, height) = Child(start, length);
+        MoveWindow(child, x, y, width, height, false);
+    }
+
+    private (int X, int Y, int Width, int Height) Child(int start, int length) => _side ? (0, start, BarHeight, length) : (start, 0, length, BarHeight);
+
+    public nint Window => _bar;
 
     public void Show(bool visible) => Do(() => Native.ShowWindow(_bar, visible ? Native.SW_SHOWNOACTIVATE : Native.SW_HIDE));
 
@@ -113,6 +164,10 @@ internal sealed unsafe partial class FakeTaskbar : IDisposable
         }
     }
 
+    private const uint NoSize = 0x1, NoOrder = 0x4;
+
+    [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int GetClassInfoW(nint instance, string name, WndClass* definition);
     [LibraryImport("user32")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool PeekMessageW(Msg* message, nint hwnd, uint min, uint max, uint remove);

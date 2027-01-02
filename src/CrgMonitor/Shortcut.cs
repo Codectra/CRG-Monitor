@@ -1,14 +1,14 @@
-using System.Runtime.InteropServices;
+using static CrgMonitor.Com;
 
 namespace CrgMonitor;
 
-/// <summary>Creates and reads shortcuts (.lnk). It calls the shell of Windows directly, the COM support of .NET would enlarge the program.</summary>
-internal static unsafe partial class Shortcut
+/// <summary>Creates and reads shortcuts (.lnk) with the shell of Windows.</summary>
+internal static unsafe class Shortcut
 {
     private const int MaxPath = 1024;
-    private const uint InProcess = 1, ApartmentThreaded = 0x2, DisableOle1Dde = 0x4, AsStored = 4;
+    private const uint AsStored = 4;
     // Places of the methods in the interfaces.
-    private const int QueryInterface = 0, Release = 2, GetPath = 3, SetPath = 20, Load = 5, Save = 6;
+    private const int GetPath = 3, SetPath = 20, Load = 5, Save = 6;
 
     private static readonly Guid ShellLink = new("00021401-0000-0000-C000-000000000046"), LinkInterface = new("000214F9-0000-0000-C000-000000000046"),
         FileInterface = new("0000010B-0000-0000-C000-000000000046");
@@ -60,18 +60,9 @@ internal static unsafe partial class Shortcut
         }
         finally
         {
-            foreach (nint used in (ReadOnlySpan<nint>)[file, link])
-                if (used != 0) ((delegate* unmanaged<nint, uint>)Method(used, Release))(used);
+            Release(file);
+            Release(link);
             if (com >= 0) CoUninitialize();
         }
     }
-
-    private static void* Method(nint instance, int place) => (*(void***)instance)[place];
-
-    [LibraryImport("ole32")]
-    private static partial int CoInitializeEx(nint reserved, uint flags);
-    [LibraryImport("ole32")]
-    private static partial void CoUninitialize();
-    [LibraryImport("ole32")]
-    private static partial int CoCreateInstance(in Guid kind, nint outer, uint context, in Guid wanted, out nint instance);
 }
