@@ -159,6 +159,26 @@ public partial class OnScreenTests
         RunningStrip.WaitUntil(() => strip.Find(MenuClass) == 0);
     }
 
+    /// <summary>A taskbar at a side would have only numbers, and another size. Here nobody sees it, so it does not matter where it is.</summary>
+    [ServerFact]
+    public void Without_a_taskbar_the_menu_is_the_one_of_a_floating_strip()
+    {
+        using var taskbar = new FakeTaskbar();
+        taskbar.Turn(side: true);
+        taskbar.Show(false);
+        using var strip = new RunningStrip(new() { DiskOffered = true }, screens: new() { All = [.. Screens.All()] }, activeWindow: () => 0);
+        OpenMenu(strip);
+        nint menu = MainMenu(strip), looks = OpenChoices(strip, MenuCommand.Style);
+        int before = strip.Place.Height;
+        Highlight(strip, looks, (int)StripStyle.Overlay); // the highest one
+        RunningStrip.WaitUntil(() => strip.Place.Height > before);
+        Assert.True(Native.GetMenuItemRect(0, menu, Native.GetMenuItemCount(menu) - 1, out var last));
+        Assert.InRange(strip.Place.Top - last.Bottom, 0, 20); // right above the strip
+        Press(strip, Escape);
+        Press(strip, Escape);
+        RunningStrip.WaitUntil(() => strip.Find(MenuClass) == 0);
+    }
+
     [ServerFact]
     public void The_menu_takes_the_strip_off_the_taskbar()
     {

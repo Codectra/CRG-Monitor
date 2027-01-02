@@ -43,6 +43,55 @@ public class StripWindowTests
         AssertNoErrors();
     }
 
+    /// <summary>Programs that replace the taskbar of Windows hide it. Without a strip there would be no menu either, so nobody could move it.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Without_a_taskbar_the_strip_floats_until_it_is_back(bool missing)
+    {
+        using var taskbar = new FakeTaskbar();
+        if (missing) taskbar.Destroy();
+        else taskbar.Show(false);
+        var settings = new AppSettings { DiskOffered = true };
+        using var strip = new RunningStrip(settings);
+        strip.Look();
+        Assert.False(strip.IsVisible); // Explorer may only be starting.
+        RunningStrip.WaitUntil(() => strip.IsVisible);
+        var work = FakeScreens.Main.Work;
+        var place = strip.Place;
+        Assert.Equal((work.Right - ScreenEdge.Margin, work.Bottom - ScreenEdge.Margin), (place.Right, place.Bottom));
+
+        // It can be moved like any other floating strip, and it stays there.
+        strip.Press(new(place.Left + 5, place.Top + 5));
+        strip.MoveTo(new(place.Left - 295, place.Top - 195));
+        strip.Release(new(place.Left - 295, place.Top - 195));
+        Assert.Equal((place.Left - 300, place.Top - 200), (strip.Place.Left, strip.Place.Top));
+        strip.Post(Native.RegisterWindowMessageW("TaskbarCreated")); // also other programs send it
+        strip.Look();
+        Assert.True(strip.IsVisible);
+        Assert.Equal(place.Left - 300, strip.Place.Left);
+
+        if (missing) taskbar.Create();
+        else taskbar.Show(true);
+        RunningStrip.WaitUntil(() => IsNextToTheTray(strip, taskbar));
+        Assert.Equal(StripPlacement.TaskbarEnd, settings.Placement);
+        AssertNoErrors();
+    }
+
+    /// <summary>It is by the clock while the buttons are not known, so without waiting for them it would jump.</summary>
+    [Fact]
+    public void Back_on_the_taskbar_the_strip_is_at_its_place_right_away()
+    {
+        using var taskbar = new FakeTaskbar();
+        taskbar.Show(false);
+        using var strip = new RunningStrip(new() { Placement = StripPlacement.TaskbarStart, DiskOffered = true });
+        RunningStrip.WaitUntil(() => strip.IsVisible);
+        taskbar.Show(true);
+        RunningStrip.WaitUntil(() => strip.Place.Top == taskbar.TrayCorner.Y);
+        Assert.Equal(taskbar.At(FakeTaskbar.StartLength).X, strip.Place.Left);
+        AssertNoErrors();
+    }
+
     [Fact]
     public void The_strip_gets_back_in_front_of_a_taskbar_that_covered_it()
     {
@@ -427,12 +476,14 @@ public class StripWindowTests
         Directory.CreateDirectory(TestSetup.Folder);
         File.Delete(TestSetup.Settings);
         var settings = new AppSettings { Placement = StripPlacement.Horizontal, DiskOffered = true };
+        using var taskbar = new FakeTaskbar();
         using var strip = new RunningStrip(settings);
         RunningStrip.WaitUntil(() => strip.IsVisible);
         var hand = Middle(strip.Place);
         strip.Press(hand);
         strip.MoveTo(Beside(hand, -700, -300));
-        settings.Placement = StripPlacement.TaskbarEnd; // and there is no taskbar
+        taskbar.Destroy(); // only now, because after a while without a taskbar the strip floats anyway
+        settings.Placement = StripPlacement.TaskbarEnd;
         strip.Look();
         Assert.Equal(0, strip.Window);
         Assert.NotEqual(FloatingSpot.Default, settings.Spot);
@@ -524,6 +575,8 @@ public class StripWindowTests
     [InlineData(0, 0, 1920, 1032, "Maximized window", false)]
     [InlineData(1, 0, 1920, 1080, "Game", false)]
     [InlineData(0, 0, 1920, 1080, "Windows.UI.Core.CoreWindow", false)] // the Start menu
+    [InlineData(0, 0, 1920, 1080, "Progman", false)] // the desktop, which does not always belong to the program with the taskbar
+    [InlineData(0, 0, 1920, 1080, "WorkerW", false)]
     public void Only_a_window_over_the_whole_screen_hides_the_strip(int left, int top, int right, int bottom, string windowClass, bool hides) =>
         Assert.Equal(hides, StripWindow.HidesTaskbar(new(left, top, right, bottom), maximized: false, new(0, 0, 1920, 1080), new(0, 0, 1920, 1032), windowClass));
 

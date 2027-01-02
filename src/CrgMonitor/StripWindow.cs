@@ -18,6 +18,7 @@ internal sealed unsafe class StripWindow
     private const int PlacementIntervalMs = 500, HistoryLength = 240;
     /// <summary>How long a new strip waits to learn where the buttons are, so that it does not jump right after it appears.</summary>
     private const int FirstButtonsMs = 500;
+
     // In wParam of SHELLHOOK.
     private const int WindowCreated = 1, WindowDestroyed = 2;
     /// <summary>How far the mouse has to move before the strip does, at 100 % scaling. A hand shakes a bit during a click.</summary>
@@ -53,6 +54,7 @@ internal sealed unsafe class StripWindow
     private bool _visible, _lightTheme, _asking, _dragged;
     /// <summary>The look that is highlighted in the open menu, so the strip shows it although nobody has chosen it yet. Zero when there is none.</summary>
     private int _tried;
+    private readonly TaskbarPresence _presence = new();
     /// <summary>When a strip on the taskbar appears also without knowing its buttons.</summary>
     private long _showAt = Environment.TickCount64 + FirstButtonsMs;
 
@@ -220,29 +222,41 @@ internal sealed unsafe class StripWindow
     private void UpdatePlacement()
     {
         nint taskbar = Native.FindWindowW(_taskbarClass, null);
-        if (!_settings.Placement.IsOnTaskbar())
+        nint tray = taskbar == 0 ? 0 : Native.FindWindowExW(taskbar, 0, "TrayNotifyWnd", null);
+        Rect bar = default, area = default;
+        bool found = tray != 0 && Native.GetWindowRect(taskbar, out bar) && Native.GetWindowRect(tray, out area);
+        // A taskbar that hides itself only moves, so Windows still calls it visible.
+        bool shown = found && bar.Width > 0 && bar.Height > 0 && Native.IsWindowVisible(taskbar);
+        _presence.Update(shown, Environment.TickCount64);
+        var placement = _settings.Placement;
+        // Another program replaces the taskbar. The menu opens only from the strip, so without any nobody could even choose another place.
+        if (placement.IsOnTaskbar() && _presence.IsGone)
         {
-            _taskbarReader.IsWanted = false;
+            placement = StripPlacement.Horizontal;
+            _showAt = Environment.TickCount64 + FirstButtonsMs; // back on the taskbar
+        }
+        if (!placement.IsOnTaskbar())
+        {
+            _taskbarReader.IsWanted = shown && _settings.Placement.IsOnTaskbar(); // it is just coming back
             var screens = _screens();
             if (screens.Count == 0) return;
             var screen = Screens.Find(screens, _settings.Spot.Screen);
             bool covered = IsCovered(screen, taskbar);
-            if (PrepareStrip(owner: 0)) PutStrip(new(_settings.Placement, screen.Work, screen.Dpi, Spot: _settings.Spot), visible: !covered || _grip is not null);
+            if (PrepareStrip(owner: 0)) PutStrip(new(placement, screen.Work, screen.Dpi, Spot: _settings.Spot), visible: !covered || _grip is not null);
             return;
         }
-        nint tray = taskbar == 0 ? 0 : Native.FindWindowExW(taskbar, 0, "TrayNotifyWnd", null);
-        if (tray == 0 || !Native.GetWindowRect(taskbar, out var bar) || !Native.GetWindowRect(tray, out var area))
+        if (!found)
         {
             _taskbarReader.IsWanted = false;
             DestroyStrip();
             return;
         }
-        bool visible = bar.Width > 0 && bar.Height > 0 && Native.IsWindowVisible(taskbar) && !IsFullscreenAppActive(taskbar);
+        bool visible = shown && !IsFullscreenAppActive(taskbar);
         _taskbarReader.IsWanted = visible;
-        if (_strip == 0 && _taskbarReader.Latest?.AreOn(bar) != true && Environment.TickCount64 < _showAt) return;
+        if ((_strip == 0 || _owner == 0) && _taskbarReader.Latest?.AreOn(bar) != true && Environment.TickCount64 < _showAt) return;
         if (_place.Space != bar || _place.Tray != area) _taskbarReader.LookAgain();
         if (!PrepareStrip(taskbar)) return;
-        PutStrip(new(_settings.Placement, bar, Native.GetDpiForWindow(taskbar), area, _taskbarReader.Latest), visible);
+        PutStrip(new(placement, bar, Native.GetDpiForWindow(taskbar), area, _taskbarReader.Latest), visible);
         if (_visible) KeepInFrontOf(taskbar);
     }
 
@@ -285,7 +299,7 @@ internal sealed unsafe class StripWindow
 
     private void StartDrag(Point grip)
     {
-        if (_settings.Placement.IsOnTaskbar()) return;
+        if (_place.Placement.IsOnTaskbar()) return;
         (_grip, _dragged) = (grip, false);
         Native.SetCapture(_strip);
     }
@@ -380,12 +394,13 @@ internal sealed unsafe class StripWindow
         Redraw();
     }
 
-    /// <summary>The settings with the look that the user tries now.</summary>
+    /// <summary>The settings with the look that the user tries now, and with the place where the strip really is.</summary>
     private AppSettings Shown()
     {
-        if (_tried == 0) return _settings;
+        if (_tried == 0 && _place.Placement == _settings.Placement) return _settings;
         var settings = AppSettings.Parse(_settings.Serialize());
-        MenuCommand.Apply(settings, _tried, [], (_, _) => null, out _);
+        if (_tried != 0) MenuCommand.Apply(settings, _tried, [], (_, _) => null, out _);
+        settings.Placement = _place.Placement;
         return settings;
     }
 
@@ -475,6 +490,8 @@ internal sealed unsafe class StripWindow
         window.Left <= monitor.Left && window.Top <= monitor.Top && window.Right >= monitor.Right && window.Bottom >= monitor.Bottom
         // The Start menu and search are full-size system windows, the taskbar stays visible with them.
         && !windowClass.SequenceEqual("Windows.UI.Core.CoreWindow")
+        // The desktop. A program that replaces the taskbar can have one of its own, in another process.
+        && !windowClass.SequenceEqual("Progman") && !windowClass.SequenceEqual("WorkerW")
         // With an automatically hidden taskbar a maximized window covers everything, but the taskbar can still slide over it.
         && !(maximized && workArea == monitor);
 
@@ -494,8 +511,9 @@ internal sealed unsafe class StripWindow
         }
         var sensors = _snapshot.Sensors;
         using var marks = new MenuMarks(_place.Dpi / 96.0);
-        // Also a floating strip offers the places that the taskbar has now.
-        bool side = Native.GetWindowRect(Native.FindWindowW(_taskbarClass, null), out var bar) && StripRenderer.IsAtSide(bar.Height, bar.Width);
+        // Also a floating strip offers the places that the taskbar has now. One that nobody can see has no side.
+        nint taskbar = Native.FindWindowW(_taskbarClass, null);
+        bool side = Native.IsWindowVisible(taskbar) && Native.GetWindowRect(taskbar, out var bar) && StripRenderer.IsAtSide(bar.Height, bar.Width);
         nint menu = StripMenu.Create(_settings, sensors, marks, Autostart.Enabled, _updater.Available, canUpdate: !_updater.IsBusy, side);
         int command;
         bool dragged = false;
@@ -540,7 +558,7 @@ internal sealed unsafe class StripWindow
         var (placement, space, dpi, _, _, _) = _place;
         // On the taskbar only the length changes, and the menu is beside it.
         if (placement.IsOnTaskbar()) return Native.GetWindowRect(_strip, out var place) ? place : default;
-        var size = _renderer.Largest(_settings, space.Height, space.Width, dpi);
+        var size = _renderer.Largest(Shown(), space.Height, space.Width, dpi);
         var corner = CornerOf(size);
         return new(corner.X, corner.Y, corner.X + size.Width, corner.Y + size.Height);
     }
