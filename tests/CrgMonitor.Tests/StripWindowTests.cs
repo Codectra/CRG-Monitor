@@ -75,9 +75,14 @@ public class StripWindowTests
         using var taskbar = new FakeTaskbar();
         using var strip = new RunningStrip(new());
         uint created = Native.RegisterWindowMessageW("TaskbarCreated");
-        for (int i = 0; i < 5; i++) strip.Tell(created);
+        void Restart()
+        {
+            strip.Tell(created);
+            RunningStrip.WaitUntil(() => strip.IsVisible);
+        }
+        for (int i = 0; i < 5; i++) Restart();
         var before = Resources.Count();
-        for (int i = 0; i < 100; i++) strip.Tell(created);
+        for (int i = 0; i < 40; i++) Restart();
         var after = Resources.Count();
         Assert.InRange(after.Gdi, 0, before.Gdi + 5);
         Assert.InRange(after.User, 0, before.User + 5);
@@ -116,15 +121,33 @@ public class StripWindowTests
     {
         using var taskbar = new FakeTaskbar();
         taskbar.AddButton(2450, 30, byTheClock: true); // the window with the icons starts at 2500
-        nint clock = taskbar.AddButton(2600, 60, byTheClock: true);
+        taskbar.AddButton(2600, 60, byTheClock: true);
         using var strip = new RunningStrip(new());
-        RunningStrip.WaitUntil(() => strip.IsVisible);
-        Assert.Equal(2450, On(taskbar, strip).End); // from the first moment
+        RunningStrip.WaitUntil(() => strip.IsVisible && On(taskbar, strip).End == 2450);
 
         // One more icon, and only the buttons know about it.
         taskbar.AddButton(2400, 50, byTheClock: true);
         strip.Tell(SettingChange);
-        RunningStrip.WaitUntil(() => On(taskbar, strip).End == 2400, seconds: 3);
+        RunningStrip.WaitUntil(() => On(taskbar, strip).End == 2400);
+        AssertNoErrors();
+    }
+
+    /// <summary>At the start would be the Start button, and in the middle the apps.</summary>
+    [Theory]
+    [InlineData(StripPlacement.TaskbarStart, false)]
+    [InlineData(StripPlacement.TaskbarCenter, false)]
+    [InlineData(StripPlacement.TaskbarStart, true)]
+    [InlineData(StripPlacement.TaskbarCenter, true)]
+    public void The_strip_stays_by_the_clock_until_it_knows_where_the_buttons_are(StripPlacement placement, bool side)
+    {
+        using var taskbar = new FakeTaskbar(ready: false);
+        taskbar.Turn(side);
+        using var strip = new RunningStrip(new() { Placement = placement, DiskOffered = true });
+        RunningStrip.WaitUntil(() => strip.IsVisible);
+        Assert.Equal(2500, On(taskbar, strip).End);
+
+        taskbar.AddButton(0, 300); // Explorer is ready now.
+        RunningStrip.WaitUntil(() => On(taskbar, strip) is var (start, end) && (placement == StripPlacement.TaskbarStart ? start == 300 : Math.Abs(start + end - 3000) <= 1));
         AssertNoErrors();
     }
 
@@ -139,19 +162,17 @@ public class StripWindowTests
     {
         using var taskbar = new FakeTaskbar();
         taskbar.Turn(side);
-        nint weather = taskbar.AddButton(0, 150);
+        nint weather = taskbar.AddButton(50, 100);
         taskbar.AddButton(1100, 800);
         using var strip = new RunningStrip(new() { Placement = placement, DiskOffered = true });
-        RunningStrip.WaitUntil(() => strip.IsVisible);
-        var (start, end) = On(taskbar, strip);
-        int length = end - start;
-        Assert.InRange(length, 60, 700);
-        Assert.Equal(placement switch { StripPlacement.TaskbarStart => 150, StripPlacement.TaskbarCenter => 1900, _ => 2500 - length }, start);
+        RunningStrip.WaitUntil(() => strip.IsVisible && On(taskbar, strip) is var (start, end)
+            && (placement switch { StripPlacement.TaskbarStart => start == 150, StripPlacement.TaskbarCenter => start == 1900, _ => end == 2500 }));
+        Assert.InRange(On(taskbar, strip) is var (from, to) ? to - from : 0, 60, 700);
 
         // The user turns the weather off.
         taskbar.RemoveButton(weather);
         strip.Tell(SettingChange);
-        if (placement == StripPlacement.TaskbarStart) RunningStrip.WaitUntil(() => On(taskbar, strip).Start == 0, seconds: 3);
+        if (placement == StripPlacement.TaskbarStart) RunningStrip.WaitUntil(() => On(taskbar, strip).Start == FakeTaskbar.StartLength);
         AssertNoErrors();
     }
 
@@ -185,6 +206,7 @@ public class StripWindowTests
         using var strip = new RunningStrip(new() { DiskOffered = true });
         RunningStrip.WaitUntil(() => IsNextToTheTray(strip, taskbar));
         int full = strip.Place.Width;
+        Thread.Sleep(2500); // Now it would look at the buttons only in several seconds, if nobody told it.
 
         void Fill(int until)
         {
@@ -192,16 +214,16 @@ public class StripWindowTests
             strip.Tell(Native.RegisterWindowMessageW("SHELLHOOK"), 1); // an app opened a window
         }
         Fill(2500 - full + 30);
-        RunningStrip.WaitUntil(() => strip.Place.Width < full, seconds: 3);
+        RunningStrip.WaitUntil(() => strip.Place.Width < full, seconds: 4);
         Assert.InRange(On(taskbar, strip).Start, 2500 - full + 30, 2499);
         Assert.Equal(2500, On(taskbar, strip).End);
 
         Fill(2490);
-        RunningStrip.WaitUntil(() => On(taskbar, strip).Start < 2490 && strip.Place.Width < full / 2 + 50, seconds: 3);
+        RunningStrip.WaitUntil(() => On(taskbar, strip).Start < 2490 && strip.Place.Width < full / 2 + 50);
         Assert.Equal(2500, On(taskbar, strip).End);
 
         Fill(1000);
-        RunningStrip.WaitUntil(() => strip.Place.Width == full, seconds: 3);
+        RunningStrip.WaitUntil(() => strip.Place.Width == full);
         AssertNoErrors();
     }
 

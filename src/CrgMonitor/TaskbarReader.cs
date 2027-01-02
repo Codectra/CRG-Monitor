@@ -11,6 +11,9 @@ internal readonly record struct TaskbarButton(Rect Place, bool ByTheClock);
 internal sealed record TaskbarButtons(Rect Taskbar, TaskbarButton[] All)
 {
     public bool IsSame(TaskbarButtons? other) => other is not null && Taskbar == other.Taskbar && All.AsSpan().SequenceEqual(other.All);
+
+    /// <summary>Whether the buttons tell something about a taskbar. One that hides itself only moves, with another size they are elsewhere.</summary>
+    public bool AreOn(in Rect taskbar) => All.Length > 0 && (Taskbar.Width, Taskbar.Height) == (taskbar.Width, taskbar.Height);
 }
 
 /// <summary>
@@ -22,6 +25,8 @@ internal sealed unsafe partial class TaskbarReader : IDisposable
 {
     /// <summary>The taskbar moves its buttons for a moment after a change.</summary>
     private const int SettleMs = 300, SoonMs = 1000, SeldomMs = 10_000;
+    /// <summary>How many times in a row it asks soon again without getting any buttons. Explorer can need that long after the start of Windows.</summary>
+    private const int Patience = 60;
 
     // Places of the methods in the interfaces, by UIAutomationClient.h.
     private const int ElementFromHandle = 6, CreateCacheRequest = 20, CreateTrueCondition = 21; // IUIAutomation
@@ -37,7 +42,7 @@ internal sealed unsafe partial class TaskbarReader : IDisposable
     private readonly Action _changed;
     private readonly Thread _thread;
     private readonly AutoResetEvent _wake = new(false);
-    private volatile bool _wanted, _ended;
+    private volatile bool _wanted, _ended, _atRest;
     private volatile TaskbarButtons? _latest;
     // Only the thread uses these.
     private nint _automation, _request, _everything;
@@ -49,6 +54,9 @@ internal sealed unsafe partial class TaskbarReader : IDisposable
         _thread = new(Run) { IsBackground = true, Name = "Taskbar" };
         _thread.Start();
     }
+
+    /// <summary>True when nothing moved at the last look, so the next one without a hint is far away.</summary>
+    internal bool IsAtRest => _atRest;
 
     /// <summary>Null when nothing is known yet.</summary>
     public TaskbarButtons? Latest => _latest;
@@ -91,7 +99,7 @@ internal sealed unsafe partial class TaskbarReader : IDisposable
         int com = CoInitializeEx(0, MultiThreaded);
         try
         {
-            int wait = Timeout.Infinite;
+            int wait = Timeout.Infinite, vain = 0;
             while (true)
             {
                 bool woken = _wake.WaitOne(wait);
@@ -101,16 +109,21 @@ internal sealed unsafe partial class TaskbarReader : IDisposable
                     wait = Timeout.Infinite;
                     continue;
                 }
-                if (woken && _latest is not null) Thread.Sleep(SettleMs);
+                var known = _latest;
+                if (woken && known is not null) Thread.Sleep(SettleMs);
                 var buttons = Read(Native.FindWindowW(_taskbarClass, null));
-                bool changed = buttons is not null && !buttons.IsSame(_latest);
+                bool found = buttons is { All.Length: > 0 };
+                // A taskbar always has some buttons. When they all disappear, it is only hidden and they come back to their places.
+                bool changed = buttons is not null && !buttons.IsSame(known) && (found || known is null || !known.AreOn(buttons.Taskbar));
                 if (changed)
                 {
                     _latest = buttons;
                     _changed();
                 }
                 // Until nothing moves any more. Explorer that has just started has no buttons yet.
-                wait = changed || buttons is null or { All.Length: 0 } ? SoonMs : SeldomMs;
+                vain = found || woken ? 0 : vain + 1;
+                wait = changed || !found && vain < Patience ? SoonMs : SeldomMs;
+                _atRest = wait == SeldomMs;
             }
         }
         catch (Exception e) { ErrorLog.Write(e); }

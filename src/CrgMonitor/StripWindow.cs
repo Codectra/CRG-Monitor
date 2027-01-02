@@ -233,22 +233,21 @@ internal sealed unsafe class StripWindow
         }
         bool visible = bar.Width > 0 && bar.Height > 0 && Native.IsWindowVisible(taskbar) && !IsFullscreenAppActive(taskbar);
         _taskbarReader.IsWanted = visible;
-        if (_strip == 0 && _taskbarReader.Latest is null && Environment.TickCount64 < _showAt) return;
+        if (_strip == 0 && _taskbarReader.Latest?.AreOn(bar) != true && Environment.TickCount64 < _showAt) return;
         if (_place.Space != bar || _place.Tray != area) _taskbarReader.LookAgain();
         if (!PrepareStrip(taskbar)) return;
         PutStrip(new(_settings.Placement, bar, Native.GetDpiForWindow(taskbar), area, _taskbarReader.Latest), visible);
         if (_visible) KeepInFrontOf(taskbar);
     }
 
-    /// <summary>The free part of the taskbar for the strip.</summary>
+    /// <summary>The free part of the taskbar for the strip. Without known buttons it is everything up to the clock.</summary>
     /// <param name="tray">The window with the icons next to the clock. In Windows 11 it can have an old size, then the buttons know better.</param>
     /// <param name="least">The smallest possible length of the strip.</param>
     internal static Stretch FreePart(StripPlacement placement, Rect taskbar, Rect tray, TaskbarButtons? buttons, int least)
     {
         bool side = StripRenderer.IsAtSide(taskbar.Height, taskbar.Width);
         int length = side ? taskbar.Height : taskbar.Width;
-        // A taskbar that hides itself only moves. With another size or at another edge the buttons are elsewhere.
-        var known = buttons is not null && (buttons.Taskbar.Width, buttons.Taskbar.Height) == (taskbar.Width, taskbar.Height) ? buttons.All : [];
+        var known = buttons?.AreOn(taskbar) == true ? buttons.All : [];
         int clock = known.Where(button => button.ByTheClock).Select(button => PartOf(button).Start).DefaultIfEmpty(Part(tray, taskbar).Start).Min();
         if (clock <= 0 || clock > length) clock = length;
         return TaskbarSpace.Find(placement, length, known.Select(PartOf), clock, least);
@@ -375,6 +374,8 @@ internal sealed unsafe class StripWindow
         Point position;
         if (placement.IsOnTaskbar())
         {
+            // The only place where the strip surely covers neither the Start button nor an app.
+            if (buttons?.AreOn(space) != true) placement = StripPlacement.TaskbarEnd;
             var free = FreePart(placement, space, tray, buttons, _renderer.Least(_settings, space.Height, space.Width, dpi));
             size = Draw(free.Length);
             position = StripRenderer.IsAtSide(space.Height, space.Width)

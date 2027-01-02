@@ -13,13 +13,15 @@ internal sealed unsafe partial class FakeTaskbar : IDisposable
     public static readonly string ClassName = "CrgMonitorTestTaskbar" + Environment.ProcessId;
 
     private const int Left = -20000, Top = -20000, Length = 3000, Height = 48;
+    /// <summary>The Start button is at the start.</summary>
+    public const int StartLength = 50;
     /// <summary>A button by the clock has such a class in Windows 11.</summary>
     private const string TrayButton = "SystemTray.TestButton";
 
     private readonly BlockingCollection<Action> _work = [];
     private readonly Thread _thread;
     private volatile uint _threadId;
-    private nint _bar, _tray, _other;
+    private nint _bar, _tray, _start, _other;
     private bool _side;
 
     static FakeTaskbar()
@@ -43,12 +45,13 @@ internal sealed unsafe partial class FakeTaskbar : IDisposable
         }
     }
 
-    public FakeTaskbar()
+    /// <param name="ready">False for Explorer that has just started and has no buttons yet.</param>
+    public FakeTaskbar(bool ready = true)
     {
         _thread = new(Run) { IsBackground = true };
         _thread.Start();
         SpinWait.SpinUntil(() => _threadId != 0);
-        Create();
+        Create(ready: ready);
     }
 
     /// <summary>Where the icons next to the clock start. A strip next to them ends there.</summary>
@@ -58,7 +61,8 @@ internal sealed unsafe partial class FakeTaskbar : IDisposable
 
     /// <param name="height">The width of a taskbar at a side of the screen.</param>
     /// <param name="side">At the left or the right edge of the screen.</param>
-    public void Create(int height = Height, bool side = false) => Do(() =>
+    /// <param name="ready">Whether the Start button is already there.</param>
+    public void Create(int height = Height, bool side = false, bool ready = true) => Do(() =>
     {
         (_side, BarHeight) = (side, height);
         TrayCorner = At(2500);
@@ -66,6 +70,7 @@ internal sealed unsafe partial class FakeTaskbar : IDisposable
         // Always on top, like the real one.
         _bar = Native.CreateWindowExW(Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOPMOST, ClassName, "", Native.WS_POPUP, Left, Top, width, tall, 0, 0, Native.GetModuleHandleW(0), 0);
         _tray = CreateChild("TrayNotifyWnd", 2500, 500);
+        _start = ready ? CreateChild("Button", 0, StartLength) : 0;
         Native.ShowWindow(_bar, Native.SW_SHOWNOACTIVATE);
     });
 
@@ -76,6 +81,7 @@ internal sealed unsafe partial class FakeTaskbar : IDisposable
         TrayCorner = At(2500);
         MoveWindow(_bar, Left, Top, side ? BarHeight : Length, side ? Length : BarHeight, false);
         Move(_tray, 2500, 500);
+        if (_start != 0) Move(_start, 0, StartLength);
         foreach (var (window, start, length) in buttons) Move(window, start, length);
     });
 

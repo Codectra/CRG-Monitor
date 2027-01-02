@@ -15,7 +15,7 @@ The load and temperature of the CPU, GPU, RAM and drive, right on the taskbar of
 - **Light:** two native programs, no framework, together under 20 MB of memory and 1 % of one core.
 - **Any temperature:** motherboard sensors, NVMe drives or single memory modules, with your own names and red limits.
 - **Your look:** 5 layouts, 3 widths, 5 graph types and 5 color sets, for dark and light taskbars.
-- **On the taskbar or off it:** left, center or right, on a taskbar at any edge of the screen, and never over its icons while there is room. With a full taskbar, let the strip float in any corner of any screen, horizontally or vertically.
+- **On the taskbar or off it:** left, center or right, in the free places between the icons of a taskbar at any edge of the screen. With a full taskbar, let the strip float in any corner of any screen, horizontally or vertically.
 - **14 languages.**
 - **Updates in one click,** signed by the author. Nothing installs by itself.
 - **No telemetry.** It only asks GitHub for a new version, and you can turn even that off.
