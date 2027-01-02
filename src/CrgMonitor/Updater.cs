@@ -6,7 +6,7 @@ namespace CrgMonitor;
 /// </summary>
 internal sealed class Updater(Func<string, nint> start, Func<Version?> readAvailable, long now)
 {
-    public const string FindArgument = "--find-update", InstallArgument = "--update";
+    public const string FindArgument = "--find-update", CheckArgument = "--check-update", InstallArgument = "--update";
     private const long FirstDelayMs = 60_000, RetryMs = 3_600_000, IntervalMs = 24 * RetryMs;
 
     private nint _process;
@@ -41,6 +41,12 @@ internal sealed class Updater(Func<string, nint> start, Func<Version?> readAvail
         else if (_process == 0 && now >= _nextCheck) Start(FindArgument, now);
         _enabled = enabled;
         return Available != before;
+    }
+
+    /// <summary>Looks right away, because the user asked for it. The started process says how it went.</summary>
+    public void Check(long now)
+    {
+        if (!IsBusy) Start(CheckArgument, now);
     }
 
     public void Install(long now)

@@ -27,8 +27,11 @@ public class MenuTextsTests
         AllDifferent(Enum.GetValues<StripWidth>().Select(t.Name));
         foreach (bool side in (bool[])[false, true]) AllDifferent(Enum.GetValues<StripPlacement>().Select(placement => t.Name(placement, side)));
         AllDifferent([t.Show, t.Number, t.Graph, t.NumberAndGraph, t.MoveLeft, t.MoveRight, t.MoveUp, t.MoveDown, t.Rename, t.Remove, t.RedFrom]);
-        AllDifferent([t.Temperatures, t.AddTemperature, t.Placement, t.Look, t.GraphType, t.Width, t.Colors, t.Refresh, t.Autostart, t.LanguageMenu, t.CheckForUpdates, t.UpdateTo, t.Support, t.Exit]);
+        AllDifferent([t.Temperatures, t.AddTemperature, t.Placement, t.Look, t.GraphType, t.Width, t.Colors, t.Refresh, t.Autostart, t.LanguageMenu, t.CheckForUpdates, t.CheckNow, t.UpdateTo, t.Support, t.Exit]);
+        AllDifferent([t.UpToDate, t.UpdateFound, t.CheckFailed, t.UpdateFailed]);
         Assert.Contains("{0}", t.UpdateTo);
+        Assert.Contains("{0}", t.UpdateFound);
+        Assert.All([t.CheckNow, t.UpToDate, t.CheckFailed], text => Assert.DoesNotContain("{", text));
         Assert.DoesNotContain(t.AdminTemperatures, new[] { t.Temperatures, t.AddTemperature });
     }
 
@@ -48,6 +51,7 @@ public class MenuTextsTests
         Assert.Equal(["On the taskbar, top", "On the taskbar, center", "On the taskbar, bottom", "Floating, horizontal", "Floating, vertical"], Places(side: true));
         t = MenuTexts.For(Language.Slovak);
         Assert.Equal(["Posunúť nahor", "Posunúť nadol", "Umiestnenie"], new[] { t.MoveUp, t.MoveDown, t.Placement });
+        Assert.Equal(["Skontrolovať aktualizácie teraz", "Máte najnovšiu verziu.", "K dispozícii je verzia {0}. Chcete aktualizovať teraz?", "Aktualizácie sa nepodarilo skontrolovať. Skúste to neskôr."], new[] { t.CheckNow, t.UpToDate, t.UpdateFound, t.CheckFailed });
         Assert.Equal(["Na paneli úloh vľavo", "Na paneli úloh v strede", "Na paneli úloh vpravo", "Voľne vodorovne", "Voľne zvislo"], Places(side: false));
         Assert.Equal(["Na paneli úloh hore", "Na paneli úloh v strede", "Na paneli úloh dole", "Voľne vodorovne", "Voľne zvislo"], Places(side: true));
     }
@@ -117,6 +121,10 @@ public class MenuTextsTests
             Assert.NotEqual(english.CheckForUpdates, texts.CheckForUpdates);
             Assert.NotEqual(english.UpdateTo, texts.UpdateTo);
             Assert.NotEqual(english.UpdateFailed, texts.UpdateFailed);
+            Assert.NotEqual(english.CheckNow, texts.CheckNow);
+            Assert.NotEqual(english.UpToDate, texts.UpToDate);
+            Assert.NotEqual(english.UpdateFound, texts.UpdateFound);
+            Assert.NotEqual(english.CheckFailed, texts.CheckFailed);
             Assert.NotEqual(english.Support, texts.Support);
             Assert.NotEqual(english.CopyFailed, texts.CopyFailed);
         }

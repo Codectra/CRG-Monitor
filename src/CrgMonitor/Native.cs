@@ -184,7 +184,7 @@ internal static unsafe partial class Native
     public const uint MF_STRING = 0, MF_GRAYED = 0x1, MF_CHECKED = 0x8, MF_POPUP = 0x10, MF_SEPARATOR = 0x800, MFT_RADIOCHECK = 0x200, MF_BYPOSITION = 0x400;
     public const int COLOR_MENUTEXT = 7, COLOR_GRAYTEXT = 17, IDC_ARROW = 32512, IDC_HAND = 32649;
     public const int WH_MSGFILTER = -1, MSGF_MENU = 2;
-    public const uint MB_YESNO = 4, MB_ICONQUESTION = 0x20, MB_ICONWARNING = 0x30, MB_SETFOREGROUND = 0x10000, INFINITE = uint.MaxValue, ASFW_ANY = uint.MaxValue;
+    public const uint MB_YESNO = 4, MB_ICONQUESTION = 0x20, MB_ICONWARNING = 0x30, MB_ICONINFORMATION = 0x40, MB_SETFOREGROUND = 0x10000, INFINITE = uint.MaxValue, ASFW_ANY = uint.MaxValue;
     public const int IDYES = 6;
     public const uint TPM_BOTTOMALIGN = 0x20, TPM_NONOTIFY = 0x80, TPM_RETURNCMD = 0x100, TPM_RIGHTBUTTON = 0x2;
 

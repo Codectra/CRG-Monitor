@@ -27,15 +27,17 @@ internal sealed class Update(Uri releases, string publicKey, Version current, Fu
         AppData.IsPortable ? PortableUpdate.Run : RunSetup, AppData.IsPortable) { }
 
     /// <summary>The newer version found by the last check, if there is one.</summary>
-    public UpdateInfo? Available
+    public UpdateInfo? Available => Latest is { } info && info.Version > new Version(current.ToString(3)) && ChecksumIn(info) is not null ? info : null;
+
+    /// <summary>The release that the last check found, also an old one. Null when it is not known, or not signed by the author.</summary>
+    private UpdateInfo? Latest
     {
         get
         {
             try
             {
                 var file = new FileInfo(InfoPath);
-                if (!file.Exists || file.Length > UpdateInfo.MaxLength) return null;
-                return UpdateInfo.Read(File.ReadAllText(InfoPath), publicKey) is { } info && info.Version > new Version(current.ToString(3)) && ChecksumIn(info) is not null ? info : null;
+                return file.Exists && file.Length <= UpdateInfo.MaxLength ? UpdateInfo.Read(File.ReadAllText(InfoPath), publicKey) : null;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
         }
@@ -56,6 +58,21 @@ internal sealed class Update(Uri releases, string publicKey, Version current, Fu
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>Looks for a newer version because the user asked for it. So unlike the daily check it always says how it went.</summary>
+    /// <param name="install">Runs only after the user has agreed.</param>
+    /// <returns>The code with which the process ends, zero when everything is fine.</returns>
+    public int Check(MenuTexts texts, Action<string> tell, Action<string> warn, Func<string, bool> ask, Func<int> install)
+    {
+        if (!Find() || Latest is null)
+        {
+            warn(texts.CheckFailed);
+            return 1;
+        }
+        if (Available is { } update) return ask(string.Format(texts.UpdateFound, update.Version.ToString(3))) ? install() : 0;
+        tell(texts.UpToDate);
+        return 0;
     }
 
     /// <summary>

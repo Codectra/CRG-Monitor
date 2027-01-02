@@ -73,7 +73,7 @@ public partial class StripMenuTests
     public void Every_enabled_row_does_something_and_a_chosen_one_is_then_checked()
     {
         // The window itself handles these, they change no settings.
-        foreach (var item in Read(WithDisk()).SelectMany(item => item.Leaves).Where(item => item.Enabled && item.Command is not (MenuCommand.Autostart or MenuCommand.Exit or MenuCommand.Support or MenuCommand.Report)))
+        foreach (var item in Read(WithDisk()).SelectMany(item => item.Leaves).Where(item => item.Enabled && item.Command is not (MenuCommand.Autostart or MenuCommand.Exit or MenuCommand.Support or MenuCommand.Report or MenuCommand.CheckNow)))
         {
             var settings = WithDisk();
             Assert.True(MenuCommand.Apply(settings, item.Command, Sensors, (_, name) => name + "!", out _), item.Text);
@@ -101,6 +101,15 @@ public partial class StripMenuTests
             Assert.Equal(!on, settings.AdminTemperatures);
         }
         finally { (AppData.IsPortable, PortableTemperatures.Reader, PortableTemperatures.HasService) = (false, reader, hasService); }
+    }
+
+    /// <summary>Everything that is only on or off is in one place, between two lines.</summary>
+    [Fact]
+    public void The_switches_are_together_and_separated_from_the_rest()
+    {
+        var commands = WithMenu(new(), Sensors, (menu, _) => Enumerable.Range(0, GetMenuItemCount(menu)).Select(i => GetMenuItemID(menu, i)).ToList());
+        int first = commands.IndexOf(MenuCommand.Temperatures);
+        Assert.Equal([0, MenuCommand.Temperatures, MenuCommand.Autostart, MenuCommand.CheckForUpdates, 0], commands.Skip(first - 1).Take(5)); // a line has no command
     }
 
     [Fact]
@@ -272,6 +281,21 @@ public partial class StripMenuTests
 
     [Fact]
     public void A_running_update_cannot_be_started_again() => Assert.False(ReadWithUpdate(canUpdate: false)[^3].Enabled);
+
+    /// <summary>When a newer version is already known, its row is in the same place instead.</summary>
+    [Theory]
+    [MemberData(nameof(Languages))]
+    public void Updates_can_be_checked_by_hand_right_under_the_running_version(Language language)
+    {
+        foreach (bool automatic in (bool[])[true, false])
+        {
+            var rows = Read(new() { Language = language, CheckForUpdates = automatic });
+            Assert.Equal([MenuCommand.Report, MenuCommand.Version, MenuCommand.CheckNow, MenuCommand.Support, MenuCommand.Exit], rows.TakeLast(5).Select(row => row.Command));
+            Assert.Equal((MenuTexts.For(language).CheckNow, true), (rows[^3].Text, rows[^3].Enabled));
+        }
+        Assert.DoesNotContain(ReadWithUpdate(language), row => row.Command == MenuCommand.CheckNow);
+        Assert.False(WithMenu(new(), Sensors, (menu, _) => ReadItems(menu), canUpdate: false)[^3].Enabled); // it runs already
+    }
 
     [Fact]
     public void Looking_for_updates_is_on_and_can_be_turned_off()

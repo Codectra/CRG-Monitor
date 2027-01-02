@@ -80,7 +80,7 @@ public partial class OnScreenTests
         using var taskbar = new FakeTaskbar();
         using var strip = new RunningStrip(new());
         OpenMenu(strip);
-        Choose(strip, fromBottom: 3); // About this PC, above the version, Support CRG Monitor and Exit
+        Choose(strip, fromBottom: 4); // About this PC, above the version, the check for updates, Support CRG Monitor and Exit
         RunningStrip.WaitUntil(() => strip.Find(DialogClass) is not 0 and var dialog && Native.IsWindowVisible(dialog));
         nint window = strip.Find(DialogClass);
         Native.PostMessageW(window, Native.WM_COMMAND, ReportDialog.CopyId, 0);
@@ -95,7 +95,7 @@ public partial class OnScreenTests
         using var taskbar = new FakeTaskbar();
         using var strip = new RunningStrip(new());
         OpenMenu(strip);
-        Choose(strip, fromBottom: 3);
+        Choose(strip, fromBottom: 4);
         RunningStrip.WaitUntil(() => strip.Find(DialogClass) is not 0 and var dialog && Native.IsWindowVisible(dialog));
         nint report = strip.Find(DialogClass);
 
@@ -134,7 +134,7 @@ public partial class OnScreenTests
         using var taskbar = new FakeTaskbar();
         using var strip = new RunningStrip(new());
         OpenMenu(strip);
-        Choose(strip, fromBottom: 3);
+        Choose(strip, fromBottom: 4);
         RunningStrip.WaitUntil(() => strip.Find(DialogClass) is not 0 and var dialog && Native.IsWindowVisible(dialog));
         nint report = strip.Find(DialogClass);
 

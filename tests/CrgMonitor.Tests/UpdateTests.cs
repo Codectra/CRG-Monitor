@@ -248,6 +248,49 @@ public sealed class UpdateTests : IDisposable
         Assert.Contains("{param:update|no}') = 'yes'", script);
     }
 
+    /// <summary>What a check that the user asked for shows, and how it ends.</summary>
+    private static (string Shown, int Code) Check(Update update, bool yes = false)
+    {
+        var shown = new List<string>();
+        bool Show(string kind, string text)
+        {
+            shown.Add($"{kind}: {text}");
+            return yes;
+        }
+        int code = update.Check(MenuTexts.For(Language.English), text => Show("tell", text), text => Show("warn", text), text => Show("ask", text), () => 42);
+        return (Assert.Single(shown), code);
+    }
+
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 42)] // the code of the installation
+    public void A_check_by_hand_asks_before_it_installs_a_new_version(bool yes, int code)
+    {
+        _server.Publish("1.1.0", Setup);
+        Assert.Equal(("ask: Version 1.1.0 is available. Do you want to update now?", code), Check(Create(), yes));
+        Assert.Empty(_started); // that is the job of the installation
+    }
+
+    [Theory]
+    [InlineData("1.0.0")]
+    [InlineData("0.9.0")]
+    public void A_check_by_hand_says_that_there_is_nothing_newer(string released)
+    {
+        _server.Publish(released, Setup);
+        Assert.Equal(("tell: You have the latest version.", 0), Check(Create()));
+    }
+
+    [Fact]
+    public void A_check_by_hand_never_calls_an_unknown_state_the_latest_version()
+    {
+        var failed = ("warn: Could not check for updates. Please try again later.", 1);
+        _server.Publish("1.1.0", Setup);
+        Assert.Equal(failed, Check(Create(key: "")));
+        Uri address = _server.Address;
+        _server.Dispose();
+        Assert.Equal(failed, Check(Create(address: address))); // offline, and the file from the last time is still there
+    }
+
     [Fact]
     public void Knows_its_own_version() =>
         Assert.Contains($"<Version>{Update.CurrentVersionText}</Version>", File.ReadAllText(Path.Combine(Repository.Folder, "Directory.Build.props")));
