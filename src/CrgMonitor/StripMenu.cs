@@ -10,7 +10,8 @@ internal static class StripMenu
     /// <param name="newVersion">Null when there is nothing to update to.</param>
     /// <param name="canUpdate">False while a check or an update runs.</param>
     /// <param name="side">The taskbar is at the left or the right edge of the screen.</param>
-    public static nint Create(AppSettings settings, SensorReading[] sensors, MenuMarks marks, bool autostart, Version? newVersion = null, bool canUpdate = true, bool side = false)
+    /// <param name="hasTaskbar">False while another program hides the taskbar, so the strip can only float.</param>
+    public static nint Create(AppSettings settings, SensorReading[] sensors, MenuMarks marks, bool autostart, Version? newVersion = null, bool canUpdate = true, bool side = false, bool hasTaskbar = true)
     {
         bool onlyNumbers = HasOnlyNumbers(settings, side);
         var texts = MenuTexts.For(settings.Language);
@@ -18,7 +19,7 @@ internal static class StripMenu
         for (int i = 0; i < settings.Entries.Count; i++) WriteEntry(menu, i, settings, marks, side);
         AddSensors(menu, settings, sensors, texts);
         AddSeparator(menu);
-        AddChoices<StripPlacement>(menu, texts.Placement, MenuCommand.Placement, placement => texts.Name(placement, side), settings.Placement);
+        AddChoices<StripPlacement>(menu, texts.Placement, MenuCommand.Placement, placement => texts.Name(placement, side), settings.Placement, canChoose: placement => hasTaskbar || !placement.IsOnTaskbar());
         AddChoices<StripStyle>(menu, texts.Look, MenuCommand.Style, texts.Name, settings.Style, enabled: !onlyNumbers);
         AddChoices<GraphStyle>(menu, texts.GraphType, MenuCommand.Graph, texts.Name, settings.Graph, enabled: HasGraphTypes(settings, side));
         AddChoices<StripWidth>(menu, texts.Width, MenuCommand.Width, texts.Name, settings.Width, enabled: !onlyNumbers);
@@ -143,11 +144,12 @@ internal static class StripMenu
     private static string Escape(string text) => text.Replace("&", "&&");
 
     /// <summary>A submenu in which exactly one item is chosen. Item commands follow the order of the enum.</summary>
-    private static void AddChoices<T>(nint menu, string title, int firstCommand, Func<T, string> name, T current, bool enabled = true) where T : struct, Enum
+    /// <param name="canChoose">By default everything can be chosen.</param>
+    private static void AddChoices<T>(nint menu, string title, int firstCommand, Func<T, string> name, T current, bool enabled = true, Func<T, bool>? canChoose = null) where T : struct, Enum
     {
         nint submenu = Native.CreatePopupMenu();
         foreach (var (index, choice) in Enum.GetValues<T>().Index())
-            AddItem(submenu, firstCommand + index, name(choice), EqualityComparer<T>.Default.Equals(choice, current), radio: true);
+            AddItem(submenu, firstCommand + index, name(choice), EqualityComparer<T>.Default.Equals(choice, current), radio: true, enabled: canChoose?.Invoke(choice) != false);
         Native.AppendMenuW(menu, Native.MF_POPUP | (enabled ? 0 : Native.MF_GRAYED), submenu, title);
     }
 
