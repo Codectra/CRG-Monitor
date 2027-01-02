@@ -48,9 +48,9 @@ public class StripLayoutTests
         foreach (var width in Widths) NothingOverlaps(Build(With(style, mode, temperatures, width: width), scale, height, ramTemperature: ramTemperature), height);
     }
 
-    private static void NothingOverlaps(StripPlan plan, int height)
+    private static void NothingOverlaps(StripPlan plan, int height, int items = 4)
     {
-        Assert.Equal(4, plan.Items.Length);
+        Assert.Equal(items, plan.Items.Length);
         int previousEnd = 0;
         foreach (var item in plan.Items)
         {
@@ -429,6 +429,167 @@ public class StripLayoutTests
         Assert.True(stack.Width < strip.Width && stack.Height > strip.Height);
         Assert.Equal(48, strip.Height);
         Assert.Equal(strip.Items.Select(item => item.Entry.Id), stack.Items.Select(item => item.Entry.Id));
+    }
+
+    /// <summary>The two slow values at the right end look different from the metrics.</summary>
+    private static AppSettings Mixed(StripStyle style, StripWidth width, StripStyle? ownStyle, StripWidth? ownWidth, DisplayMode mode = DisplayMode.Both, bool temperatures = true)
+    {
+        var settings = With(style, mode, temperatures, width: width);
+        settings.Add("disk:A", "SSD");
+        foreach (var id in (string[])[Added, "disk:A"]) settings.Update(settings.Find(id)! with { Mode = mode, Style = ownStyle, Width = ownWidth });
+        return settings;
+    }
+
+    private static IEnumerable<(StripStyle Style, StripWidth Width)> EveryLook() => Enum.GetValues<StripStyle>().SelectMany(style => Widths.Select(width => (style, width)));
+
+    /// <summary>Everything in an item, measured from its left edge.</summary>
+    private static string Inside(StripItem item) =>
+        $"{item.Label} {item.Width} {string.Join(" ", item.Texts.Select(t => t with { X = t.X - item.X }))} {(item.Graph is { } g ? g with { X = g.X - item.X } : null)}";
+
+    [Theory]
+    [MemberData(nameof(EveryCombination))]
+    public void Looks_can_be_mixed(StripStyle style, DisplayMode mode, bool temperatures, bool ramTemperature, double scale, int height)
+    {
+        foreach (var width in Widths)
+            foreach (var own in EveryLook())
+            {
+                var settings = Mixed(style, width, own.Style, own.Width, mode, temperatures);
+                var plan = Build(settings, scale, height, ramTemperature: ramTemperature);
+                NothingOverlaps(plan, height, items: 5);
+                Assert.Equal((own.Style != StripStyle.Columns && mode != DisplayMode.Number, style != StripStyle.Columns && mode != DisplayMode.Number), (plan.Items[4].Graph is not null, plan.Items[0].Graph is not null));
+                var stack = Stack(settings, scale, ramTemperature, height);
+                Assert.Single(stack.Items.Select(item => (item.X, item.Width)).Distinct());
+                int previousBottom = 0;
+                foreach (var item in stack.Items)
+                {
+                    var (top, bottom) = Rows(item);
+                    Assert.True(top > previousBottom);
+                    previousBottom = bottom;
+                    Assert.All(item.Texts, t => Assert.True(t.X >= item.X && t.X + t.Width <= item.X + item.Width, $"{t}"));
+                }
+                Assert.True(previousBottom < stack.Height);
+            }
+    }
+
+    [Fact]
+    public void A_look_of_its_own_changes_only_its_item()
+    {
+        foreach (var (style, width) in EveryLook().Where(look => look.Style != StripStyle.Columns))
+            foreach (var own in EveryLook())
+                foreach (bool ramTemperature in (bool[])[true, false])
+                {
+                    var alone = Build(Hide(Mixed(style, width, null, null), Added, "disk:A"), ramTemperature: ramTemperature).Items;
+                    var mixed = Build(Mixed(style, width, own.Style, own.Width), ramTemperature: ramTemperature).Items;
+                    Assert.Equal(alone.Select(item => (item.X, Inside(item))), mixed.Take(3).Select(item => (item.X, Inside(item))));
+                }
+    }
+
+    [Fact]
+    public void A_look_of_its_own_is_the_same_as_that_look_of_the_whole_strip()
+    {
+        foreach (var (style, width) in EveryLook())
+            foreach (var own in EveryLook().Where(look => look.Style != StripStyle.Columns && look.Style != style))
+            {
+                var whole = Build(Hide(Mixed(own.Style, own.Width, null, null), "cpu", "gpu", "ram")).Items;
+                Assert.Equal(whole.Select(Inside), Build(Mixed(style, width, own.Style, own.Width)).Items.Skip(3).Select(Inside));
+            }
+        foreach (var (style, width) in EveryLook()) // also when it is the one that the strip has already
+            Assert.Equal(Build(Mixed(style, width, null, null)).Items.Select(Inside), Build(Mixed(style, width, style, width)).Items.Select(Inside));
+    }
+
+    /// <summary>One item with another width still has the same rows as the others.</summary>
+    [Fact]
+    public void Another_width_moves_no_row()
+    {
+        foreach (var (style, width) in EveryLook())
+            foreach (var own in Widths.Where(own => style != StripStyle.Line || (own == StripWidth.Narrow) == (width == StripWidth.Narrow)))
+            {
+                var items = Build(Mixed(style, width, null, own)).Items;
+                Assert.Equal(Build(Mixed(style, width, null, null)).Items.Select(item => string.Join(" ", item.Texts.Select(t => (t.Role, t.Y, t.Height)))), items.Select(item => string.Join(" ", item.Texts.Select(t => (t.Role, t.Y, t.Height)))));
+                Assert.Equal(items[3].Width, items[4].Width);
+            }
+    }
+
+    [Fact]
+    public void Names_above_numbers_are_in_the_row_of_the_other_names()
+    {
+        foreach (double scale in (double[])[0.8, 1, 1.25, 1.5, 2])
+        {
+            var items = Build(Mixed(StripStyle.Line, StripWidth.Normal, StripStyle.Columns, null), scale, (int)(48 * scale)).Items;
+            Assert.Single(items.Select(item => (RowOf(item, TextRole.Label), Of(item, TextRole.Label).FontSize)).Distinct());
+            var (number, graph) = (Of(items[4], TextRole.Temperature), items[0].Graph!.Value);
+            Assert.Equal((graph.Y, graph.Height), (number.Y, number.Height));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Styles))]
+    public void Short_names_of_added_items_make_no_difference_in_width(StripStyle style)
+    {
+        foreach (var own in Widths)
+            foreach (var items in (StripItem[][])[Build(Mixed(StripStyle.Line, StripWidth.Normal, style, own)).Items[3..], Build(Hide(Mixed(style, own, null, null), "cpu", "gpu", "ram")).Items])
+            {
+                Assert.Equal(2, items.Length);
+                Assert.Equal(items[0].Width, items[1].Width);
+            }
+    }
+
+    [Fact]
+    public void Between_two_looks_is_the_larger_space()
+    {
+        int[] Spaces(AppSettings settings)
+        {
+            var items = Build(settings).Items;
+            return [.. items.Zip(items.Skip(1), (item, next) => next.X - item.X - item.Width)];
+        }
+        int normal = Spaces(With(StripStyle.Line))[0], numbers = Spaces(With(StripStyle.Columns, width: StripWidth.Narrow))[0];
+        Assert.True(numbers < normal);
+        Assert.Equal([normal, normal, normal, numbers], Spaces(Mixed(StripStyle.Line, StripWidth.Normal, StripStyle.Columns, StripWidth.Narrow)));
+        Assert.Equal([numbers, numbers, normal, normal], Spaces(Mixed(StripStyle.Columns, StripWidth.Narrow, StripStyle.Line, StripWidth.Normal)));
+    }
+
+    /// <summary>The numbers of the vertical style are at its right end, close to whatever follows.</summary>
+    [Fact]
+    public void A_line_follows_every_item_of_the_vertical_style_but_the_last_one()
+    {
+        int[] After(AppSettings settings)
+        {
+            var plan = Build(settings);
+            return [.. plan.Lines.Select(line => Array.FindLastIndex(plan.Items, item => item.X + item.Width <= line.X))];
+        }
+        Assert.Equal([0, 1, 2], After(Mixed(StripStyle.Vertical, StripWidth.Normal, StripStyle.Columns, null)));
+        Assert.Equal([3], After(Mixed(StripStyle.Line, StripWidth.Normal, StripStyle.Vertical, null)));
+        Assert.Empty(Stack(Mixed(StripStyle.Vertical, StripWidth.Normal, StripStyle.Columns, null)).Lines);
+    }
+
+    [Fact]
+    public void Tight_space_takes_first_what_is_wide()
+    {
+        AppSettings Settings(StripWidth cpu, StripWidth others, StripWidth disk)
+        {
+            var settings = Mixed(StripStyle.Line, others, StripStyle.Big, disk);
+            settings.Update(settings.Find("cpu")! with { Width = cpu });
+            return settings;
+        }
+        var wished = Settings(StripWidth.Wide, StripWidth.Normal, StripWidth.Narrow);
+        int[] widths = [.. new[] { wished, Settings(StripWidth.Normal, StripWidth.Normal, StripWidth.Narrow), Settings(StripWidth.Narrow, StripWidth.Narrow, StripWidth.Narrow) }.Select(settings => Build(settings).Width)];
+        int numbers = Build(Mixed(StripStyle.Columns, StripWidth.Narrow, null, null)).Width;
+        Assert.True(widths[0] > widths[1] && widths[1] > widths[2] && widths[2] > numbers, $"{string.Join(", ", widths)}, {numbers}");
+        int Fit(int available) => Build(wished, available: available).Width;
+        Assert.Equal([widths[0], widths[1], widths[1], widths[2], widths[2], numbers], [Fit(widths[0]), Fit(widths[0] - 1), Fit(widths[1]), Fit(widths[1] - 1), Fit(widths[2]), Fit(widths[2] - 1)]);
+        Assert.Equal(numbers, Fit(0));
+    }
+
+    [Fact]
+    public void On_a_taskbar_at_a_side_no_item_has_a_look_of_its_own()
+    {
+        string Plan(AppSettings settings)
+        {
+            var plan = StripLayout.Build(settings, true, 1, 2000, Unlimited, Measure, side: 48);
+            return $"{plan.Height} {string.Join("\n", plan.Items.Select(item => $"{item.X} {Inside(item)}"))}";
+        }
+        string common = Plan(Mixed(StripStyle.Line, StripWidth.Normal, null, null));
+        foreach (var own in EveryLook()) Assert.Equal(common, Plan(Mixed(StripStyle.Line, StripWidth.Normal, own.Style, own.Width)));
     }
 
     [Fact]

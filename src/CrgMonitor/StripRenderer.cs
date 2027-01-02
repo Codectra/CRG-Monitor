@@ -61,20 +61,25 @@ internal sealed unsafe class StripRenderer : IDisposable
         return IsAtSide(height, width) ? plan.Height : plan.Width;
     }
 
-    /// <summary>The size that a floating strip has with its largest look.</summary>
+    /// <summary>The size that no look of a floating strip exceeds, also when every item has the one in which it is the largest.</summary>
     /// <param name="height">Of the free part of the screen, and so is the width.</param>
     public Size Largest(AppSettings settings, int height, int width, uint dpi)
     {
         var tried = AppSettings.Parse(settings.Serialize());
+        foreach (var entry in tried.Entries.ToArray()) tried.Update(entry with { Mode = DisplayMode.Both, Style = null, Width = null });
         var largest = new Size();
+        var items = new int[tried.Entries.Count(entry => entry.Visible)];
+        int around = 0;
         foreach (var style in Enum.GetValues<StripStyle>())
             foreach (var stripWidth in Enum.GetValues<StripWidth>())
             {
                 (tried.Style, tried.Width) = (style, stripWidth);
                 var plan = Fit(tried, height, width, dpi, width);
                 largest = new(Math.Max(largest.Width, plan.Width), Math.Max(largest.Height, plan.Height));
+                around = Math.Max(around, plan.Width - plan.Items.Sum(item => item.Width));
+                foreach (var (index, item) in plan.Items.Index()) items[index] = Math.Max(items[index], item.Width);
             }
-        return largest;
+        return tried.Placement == StripPlacement.Vertical ? largest : largest with { Width = Math.Min(width, around + items.Sum()) };
     }
 
     /// <param name="height">Of the taskbar. For a floating strip of the free part of its screen, and so is the width.</param>
@@ -101,7 +106,7 @@ internal sealed unsafe class StripRenderer : IDisposable
         foreach (var item in plan.Items)
         {
             uint accent = StripColors.Accent(settings.Theme, StripColors.AccentOf(item.Entry), lightTheme);
-            if (item.Graph is { } graph) DrawGraph(graph, settings.Graph, history(item.Entry), GraphPercent(item.Entry, snapshot), accent, textColor);
+            if (item.Graph is { } graph) DrawGraph(graph, item.Entry.Graph ?? settings.Graph, history(item.Entry), GraphPercent(item.Entry, snapshot), accent, textColor);
             foreach (var box in item.Texts)
                 BlendText(box, box.Role switch
                 {
