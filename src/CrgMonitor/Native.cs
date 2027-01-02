@@ -116,6 +116,27 @@ internal struct D3dPerfData
 internal record struct InitCommonControls(int Size, uint Classes);
 
 [StructLayout(LayoutKind.Sequential)]
+internal struct SecurityAttributes
+{
+    public int Length;
+    public nint Descriptor;
+    public int Inherit;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct ShellExecuteInfo
+{
+    public int Size;
+    public uint Mask;
+    public nint Owner;
+    public char* Verb, File, Parameters, Folder;
+    public int Show;
+    public nint Instance, IdList, Class, ClassKey;
+    public uint HotKey;
+    public nint Icon, Process;
+}
+
+[StructLayout(LayoutKind.Sequential)]
 internal struct StartupInfo
 {
     public int Size;
@@ -146,7 +167,8 @@ internal static unsafe partial class Native
     public const uint MF_STRING = 0, MF_GRAYED = 0x1, MF_CHECKED = 0x8, MF_POPUP = 0x10, MF_SEPARATOR = 0x800, MFT_RADIOCHECK = 0x200, MF_BYPOSITION = 0x400;
     public const int COLOR_MENUTEXT = 7, COLOR_GRAYTEXT = 17, IDC_ARROW = 32512, IDC_HAND = 32649;
     public const int WH_MSGFILTER = -1, MSGF_MENU = 2;
-    public const uint MB_ICONWARNING = 0x30, MB_SETFOREGROUND = 0x10000, INFINITE = uint.MaxValue, ASFW_ANY = uint.MaxValue;
+    public const uint MB_YESNO = 4, MB_ICONQUESTION = 0x20, MB_ICONWARNING = 0x30, MB_SETFOREGROUND = 0x10000, INFINITE = uint.MaxValue, ASFW_ANY = uint.MaxValue;
+    public const int IDYES = 6;
     public const uint TPM_BOTTOMALIGN = 0x20, TPM_NONOTIFY = 0x80, TPM_RETURNCMD = 0x100, TPM_RIGHTBUTTON = 0x2;
 
     [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)]
@@ -373,15 +395,59 @@ internal static unsafe partial class Native
     public static partial bool CloseHandle(nint handle);
     /// <summary>Returns a handle of the new process that has to be closed, or zero.</summary>
     /// <param name="path">A full path, so that Windows does not look for the program anywhere else.</param>
-    public static nint StartProcess(string path, string arguments)
+    /// <param name="folder">Where the program works, by default where this one does.</param>
+    public static nint StartProcess(string path, string arguments, string? folder = null)
     {
+        const uint NoConsoleWindow = 0x08000000;
         var startup = new StartupInfo { Size = sizeof(StartupInfo) };
         ProcessInfo created;
         fixed (char* commandLine = $"\"{path}\" {arguments}\0".ToCharArray()) // Windows may write into it.
-            if (!CreateProcessW(path, commandLine, 0, 0, false, 0, 0, null, startup, out created)) return 0;
+            if (!CreateProcessW(path, commandLine, 0, 0, false, NoConsoleWindow, 0, folder, startup, out created)) return 0;
         CloseHandle(created.Thread);
         return created.Process;
     }
+
+    /// <summary>
+    /// Starts a program with administrator rights and without a window. Windows asks the user first, so it can take minutes.
+    /// Returns a handle that has to be closed, or zero when the user refused. Throws when the program cannot be started.
+    /// </summary>
+    public static nint StartElevated(string path, string arguments)
+    {
+        const uint KeepProcess = 0x40, NoAsync = 0x100, NoErrorWindow = 0x400;
+        const int Cancelled = 1223;
+        AllowSetForegroundWindow(ASFW_ANY); // so that the question does not hide behind other windows
+        fixed (char* verb = "runas", file = path, parameters = arguments, folder = Environment.SystemDirectory)
+        {
+            var info = new ShellExecuteInfo { Size = sizeof(ShellExecuteInfo), Mask = KeepProcess | NoAsync | NoErrorWindow, Verb = verb, File = file, Parameters = parameters, Folder = folder };
+            if (ShellExecuteExW(ref info)) return info.Process;
+        }
+        int error = Marshal.GetLastPInvokeError();
+        return error == Cancelled ? 0 : throw new IOException($"{Path.GetFileName(path)} cannot be started, error {error}.");
+    }
+
+    /// <summary>
+    /// Creates a mutex that this thread owns. A program with administrator rights can wait for it, also when they come from another account.
+    /// </summary>
+    public static nint CreateOwnedMutex(string name)
+    {
+        if (!ConvertStringSecurityDescriptorToSecurityDescriptorW("D:(A;;GA;;;OW)(A;;GA;;;BA)", 1, out nint descriptor, 0)) return 0;
+        try { return CreateMutexW(new() { Length = sizeof(SecurityAttributes), Descriptor = descriptor }, true, name); }
+        finally { LocalFree(descriptor); }
+    }
+
+    [LibraryImport("shell32", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool ShellExecuteExW(ref ShellExecuteInfo info);
+    [LibraryImport("advapi32", StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool ConvertStringSecurityDescriptorToSecurityDescriptorW(string sddl, uint revision, out nint descriptor, nint size);
+    [LibraryImport("kernel32", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial nint CreateMutexW(in SecurityAttributes security, [MarshalAs(UnmanagedType.Bool)] bool owned, string name);
+    [LibraryImport("kernel32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool ReleaseMutex(nint mutex);
+    [LibraryImport("kernel32")]
+    private static partial nint LocalFree(nint memory);
 
     public static bool HasExited(nint process, out uint code)
     {

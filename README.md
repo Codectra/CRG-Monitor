@@ -29,6 +29,7 @@ Or download `CrgMonitorSetup.exe` from the [latest release](../../releases/lates
 
 - CPU, RAM and motherboard temperatures need the [PawnIO](https://pawnio.eu/) driver. winget installs it too, the installer offers it.
 - The installer is not signed, so SmartScreen may warn you.
+- **Portable version:** unpack `CrgMonitorPortable.zip` from the [latest release](../../releases/latest) into a folder where you can save files and run `CrgMonitorPortable.exe`. See [what is different](#portable-version).
 - Uninstall it in Windows Settings. It asks whether to remove the PawnIO that the installer added, a silent uninstall removes it only with `/REMOVEPAWNIO`. PawnIO from winget stays, uninstall it there separately.
 
 ## Using it
@@ -43,7 +44,7 @@ Right-click the strip:
 - **Width:** narrow leaves room for icons, wide has longer graphs. If the strip would take over 40 % of the taskbar, it narrows itself.
 - **Look, Graph type, Colors:** see the picture. Any colors go with any graph type.
 
-Settings are in `%LOCALAPPDATA%\CrgMonitor\settings.ini`.
+Settings are in `%LOCALAPPDATA%\CrgMonitor\settings.ini`, those of the portable version in `data\settings.ini` next to it.
 
 <br clear="right">
 
@@ -62,6 +63,17 @@ Settings are in `%LOCALAPPDATA%\CrgMonitor\settings.ini`.
 
 A value that cannot be read shows `–`, never a made-up number. Not supported: liquid coolers that report only over USB, the memory of Intel workstations and servers, and most notebook motherboards.
 
+## Portable version
+
+It keeps its settings and everything else in the folder `data` next to the program, so you can copy the whole folder to another computer.
+
+- **Temperatures of the CPU, RAM and motherboard** are off at first, because reading them needs administrator rights. Turn them on with **All temperatures (admin)** in the menu. If the PawnIO driver is missing, the program offers to download it from its author. Windows then asks for the rights every time the strip starts, only an installed service can do without that.
+- **PawnIO stays in Windows** when you delete the portable version, and another computer needs its own. Uninstall it in Windows Settings.
+- **Updates in one click** work here too. The program replaces its files and keeps `data`.
+- **Start with Windows** adds a shortcut to your Startup folder. Apart from PawnIO it is the only thing that the program ever puts outside its own folder. Turn it off before you delete the program.
+- Only one strip runs at a time, installed or portable. In a read-only folder it works, but it does not keep your settings.
+- Keep the word `Portable` in the name of the program, that is how it knows.
+
 ## Tested on
 
 | Computer | What is inside | Result |
@@ -75,7 +87,7 @@ Tried it on other hardware? [Tell us](../../issues), also when it works. Right-c
 ## How it works
 
 - `CrgMonitor.exe` draws the strip, without administrator rights.
-- `CrgMonitorTemp.exe` is a small Windows service that reads the temperatures which need PawnIO. It publishes them in shared memory that the app can only read, accepts no commands and never changes fans or pumps.
+- `CrgMonitorTemp.exe` is a small Windows service that reads the temperatures which need PawnIO. It publishes them in shared memory that the app can only read, accepts no commands and never changes fans or pumps. The portable version starts the same program without a service, and it ends with the strip.
 - If the anti-cheat of a game objects to PawnIO, uninstall PawnIO and restart Windows. CRG Monitor keeps working without those temperatures.
 
 ## Building
@@ -86,7 +98,7 @@ On Windows 11 with the [.NET 11 SDK](https://dotnet.microsoft.com/download), the
 .\build.ps1
 ```
 
-It runs the tests and creates `artifacts\CrgMonitorSetup.exe`. A version you build yourself offers the official updates too, empty the key in `UpdateKey.cs` if you do not want that. [Releasing](docs/releasing.md) is described separately.
+It runs the tests and creates `artifacts\CrgMonitorSetup.exe` and `artifacts\CrgMonitorPortable.zip`. A version you build yourself offers the official updates too, empty the key in `UpdateKey.cs` if you do not want that. [Releasing](docs/releasing.md) is described separately.
 
 | Folder | Content |
 |---|---|
@@ -94,7 +106,7 @@ It runs the tests and creates `artifacts\CrgMonitorSetup.exe`. A version you bui
 | `src/CrgMonitor.TempService` | the temperature service |
 | `src/CrgMonitor.Core` | layout, colors, settings and sensor decoding, without Windows calls |
 | `tests` | tests with a pretend driver and taskbar, they change nothing on your computer |
-| `installer` | the installer, its check, and the scripts for signing updates and for winget |
+| `installer` | the installer, the readme of the portable version, their checks, and the scripts for signing updates and for winget |
 
 The translations were not checked by native speakers. Corrections in [MenuTexts.cs](src/CrgMonitor.Core/MenuTexts.cs) and [CrgMonitor.iss](installer/CrgMonitor.iss) are welcome.
 

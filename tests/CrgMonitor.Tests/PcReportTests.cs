@@ -63,6 +63,8 @@ public class PcReportTests
         Assert.Contains("CPU: AMD Ryzen 7 9800X3D 8-Core Processor – no temperature, the service is not running", Lines(facts));
         Assert.Contains(Lines(facts), line => line.StartsWith("Service: stopped", StringComparison.Ordinal));
         Assert.Contains(Lines(facts with { ServiceInstalled = false, PawnIoVersion = null }), line => line == "Service: not installed, PawnIO not installed");
+        // A portable copy has only a program that runs together with the strip.
+        Assert.Contains(Lines(Desktop() with { ServiceInstalled = false }), line => line == "Service: not installed, the portable version reads by itself, PawnIO 2.0.1");
     }
 
     [Fact]

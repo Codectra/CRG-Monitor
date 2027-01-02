@@ -22,6 +22,7 @@ internal sealed unsafe class StripWindow
     private readonly string _taskbarClass;
     private readonly StripRenderer _renderer = new();
     private readonly Dictionary<string, History> _histories = [];
+    private readonly PortableTemperatures _temperatures = new();
     private readonly uint _taskbarCreated = Native.RegisterWindowMessageW("TaskbarCreated");
     private readonly nint _controller;
     private readonly Sampler _sampler;
@@ -108,6 +109,7 @@ internal sealed unsafe class StripWindow
                 UpdatePlacement();
                 HideOldValues();
                 LookForUpdates();
+                ReadAsAdministrator();
                 return true;
             case SampleReady:
                 if (Interlocked.Exchange(ref _pending, null) is { } snapshot) Show(snapshot);
@@ -141,6 +143,13 @@ internal sealed unsafe class StripWindow
         if (_snapshot == Nothing || !IsTooOld(Environment.TickCount64 - _shownAt, _settings.RefreshSeconds)) return;
         _snapshot = Nothing;
         Redraw();
+    }
+
+    private void ReadAsAdministrator()
+    {
+        if (_temperatures.Tick(_settings.AdminTemperatures)) return;
+        _settings.AdminTemperatures = false;
+        SettingsStore.Save(_settings);
     }
 
     private void LookForUpdates()

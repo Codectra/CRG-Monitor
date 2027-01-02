@@ -20,11 +20,14 @@ internal static unsafe class PcFactsReader
             Try(() => Value(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString")?.Trim(), null),
             Try(() => MeasuredFirst(GpuProbe.Names(), snapshot.Gpu), []),
             snapshot.Sensors,
-            Try(() => Value(@"SYSTEM\CurrentControlSet\Services\CrgMonitorTemp", "ImagePath") is not null, false),
+            Try(HasService, false),
             publishes,
             state,
             Try(() => Value(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO", "DisplayVersion"), null));
     }
+
+    /// <summary>True when the temperature service is installed.</summary>
+    public static bool HasService() => Value(@"SYSTEM\CurrentControlSet\Services\CrgMonitorTemp", "ImagePath") is not null;
 
     /// <summary>The report puts the temperature at the first graphics, so the one the strip measures goes first.</summary>
     internal static string[] MeasuredFirst(string[] names, string? measured) =>

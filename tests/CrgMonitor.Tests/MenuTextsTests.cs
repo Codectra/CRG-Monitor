@@ -28,6 +28,7 @@ public class MenuTextsTests
         AllDifferent([t.Show, t.Number, t.Graph, t.NumberAndGraph, t.MoveLeft, t.MoveRight, t.Rename, t.Remove, t.RedFrom]);
         AllDifferent([t.Temperatures, t.AddTemperature, t.Look, t.GraphType, t.Width, t.Colors, t.Refresh, t.Autostart, t.LanguageMenu, t.CheckForUpdates, t.UpdateTo, t.Support, t.Exit]);
         Assert.Contains("{0}", t.UpdateTo);
+        Assert.DoesNotContain(t.AdminTemperatures, new[] { t.Temperatures, t.AddTemperature });
     }
 
     /// <summary>All texts are strings in a row, so a swapped line would compile.</summary>
@@ -53,6 +54,27 @@ public class MenuTextsTests
     [MemberData(nameof(Languages))]
     public void Support_names_the_program(Language language) =>
         Assert.Contains("CRG Monitor", MenuTexts.For(language).Support);
+
+    /// <summary>What a portable copy has to say at its start.</summary>
+    [Fact]
+    public void Problems_of_a_portable_copy_are_explained_in_every_language()
+    {
+        foreach (var language in Enum.GetValues<Language>())
+        {
+            var texts = MenuTexts.For(language);
+            Assert.Contains("CRG Monitor", texts.AlreadyRunning);
+            Assert.Contains("{0}", texts.AlreadyRunning); // the name of the last item of the menu
+            Assert.Contains("CRG Monitor", texts.CannotSave);
+            Assert.Contains("PawnIO", texts.DriverNeeded);
+            Assert.Contains("PawnIO", texts.DriverFailed);
+        }
+        AllDifferent(Enum.GetValues<Language>().Select(language => MenuTexts.For(language).AdminTemperatures));
+        Assert.All(Enum.GetValues<Language>(), language => Assert.InRange(MenuTexts.For(language).AdminTemperatures.Length, 1, 32)); // the longest item makes the whole menu wide
+        AllDifferent(Enum.GetValues<Language>().Select(language => MenuTexts.For(language).DriverNeeded));
+        AllDifferent(Enum.GetValues<Language>().Select(language => MenuTexts.For(language).DriverFailed));
+        AllDifferent(Enum.GetValues<Language>().Select(language => MenuTexts.For(language).AlreadyRunning));
+        AllDifferent(Enum.GetValues<Language>().Select(language => MenuTexts.For(language).CannotSave));
+    }
 
     [Theory]
     [MemberData(nameof(Languages))]

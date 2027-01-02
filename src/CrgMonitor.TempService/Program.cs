@@ -2,17 +2,20 @@ using System.Runtime.InteropServices;
 using CrgMonitor.Core;
 using CrgMonitor.TempService;
 
-return TempService.RunService();
+// A portable strip has no service and starts this program itself.
+return args is [TemperatureFrame.ForStripArgument, var strip] ? StripReader.Run(strip, TempService.Open, TempService.IntervalMs) : TempService.RunService();
 
 /// <summary>The part that talks to the service manager of Windows.</summary>
 internal static unsafe class TempService
 {
     private const string ServiceName = "CrgMonitorTemp";
-    private const int IntervalMs = 1000;
+    public const int IntervalMs = 1000;
 
     private static readonly ManualResetEvent StopRequested = new(false);
     private static volatile Publisher? s_publisher;
     private static nint s_service;
+
+    public static Publisher Open() => new(TemperatureFrame.SectionName, new(), new(), new());
 
     public static int RunService()
     {
@@ -37,7 +40,7 @@ internal static unsafe class TempService
         uint exitCode = 0;
         try
         {
-            using var publisher = new Publisher(TemperatureFrame.SectionName, new(), new(), new());
+            using var publisher = Open();
             s_publisher = publisher;
             publisher.Run(StopRequested, IntervalMs);
         }

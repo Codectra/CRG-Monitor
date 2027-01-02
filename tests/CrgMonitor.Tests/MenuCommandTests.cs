@@ -65,7 +65,7 @@ public class MenuCommandTests
     {
         var settings = WithDisk();
         string before = settings.Serialize();
-        var used = new HashSet<int>([MenuCommand.Temperatures, MenuCommand.CheckForUpdates]);
+        var used = new HashSet<int>([MenuCommand.Temperatures, MenuCommand.AdminTemperatures, MenuCommand.CheckForUpdates]);
         used.UnionWith(AppSettings.RefreshChoices.Select(seconds => MenuCommand.Refresh + seconds));
         used.UnionWith(Enumerable.Range(MenuCommand.Style, Enum.GetValues<StripStyle>().Length));
         used.UnionWith(Enumerable.Range(MenuCommand.Theme, Enum.GetValues<ColorTheme>().Length));

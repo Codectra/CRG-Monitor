@@ -82,6 +82,27 @@ public partial class StripMenuTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Only_a_portable_copy_offers_to_read_temperatures_as_administrator(bool on)
+    {
+        var (reader, hasService) = (PortableTemperatures.Reader, PortableTemperatures.HasService);
+        var settings = new AppSettings { AdminTemperatures = on };
+        Assert.DoesNotContain(Read(settings), row => row.Command == MenuCommand.AdminTemperatures);
+        try
+        {
+            (AppData.IsPortable, PortableTemperatures.Reader, PortableTemperatures.HasService) = (true, Environment.ProcessPath!, () => false);
+            var rows = Read(settings);
+            var row = rows.Single(row => row.Command == MenuCommand.AdminTemperatures);
+            Assert.Equal((MenuTexts.For(Language.English).AdminTemperatures, on), (row.Text, row.IsChecked));
+            Assert.Equal(MenuCommand.Temperatures, rows[rows.IndexOf(row) - 1].Command);
+            Assert.True(MenuCommand.Apply(settings, row.Command, Sensors, (_, _) => null, out _));
+            Assert.Equal(!on, settings.AdminTemperatures);
+        }
+        finally { (AppData.IsPortable, PortableTemperatures.Reader, PortableTemperatures.HasService) = (false, reader, hasService); }
+    }
+
     [Fact]
     public void Items_are_marked_by_whether_they_are_on_the_strip()
     {

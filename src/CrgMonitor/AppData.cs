@@ -4,12 +4,37 @@ using Microsoft.Win32;
 
 namespace CrgMonitor;
 
-/// <summary>Where settings and the error log live. CRG_DATA_DIR overrides the folder for testing.</summary>
+/// <summary>
+/// Where settings and the error log live. CRG_DATA_DIR overrides the folder for testing.
+/// The copy from the .zip is the same program under another name, which tells it to keep everything next to itself.
+/// The name cannot get lost, unlike a file next to the program when somebody unpacks only the program.
+/// </summary>
 internal static class AppData
 {
-    public static readonly string Folder = Environment.GetEnvironmentVariable("CRG_DATA_DIR") is { Length: > 0 } custom
-        ? custom
+    public static readonly string Folder = FolderOf(Environment.ProcessPath, Environment.GetEnvironmentVariable("CRG_DATA_DIR"));
+
+    /// <summary>Only tests change it.</summary>
+    public static bool IsPortable { get; internal set; } = IsPortableName(Environment.ProcessPath);
+
+    internal static bool IsPortableName(string? program) =>
+        Path.GetFileNameWithoutExtension(program)?.Contains("Portable", StringComparison.OrdinalIgnoreCase) == true;
+
+    internal static string FolderOf(string? program, string? custom) =>
+        custom is { Length: > 0 } ? custom
+        : IsPortableName(program) ? Path.Combine(Path.GetDirectoryName(program)!, "data")
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CrgMonitor");
+
+    /// <summary>False for example on a read-only drive. Only a real file tells, the rights alone do not.</summary>
+    public static bool CanWrite(string folder)
+    {
+        try
+        {
+            Directory.CreateDirectory(folder);
+            using var file = new FileStream(Path.Combine(folder, "write.tmp"), FileMode.Create, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
 }
 
 internal static class SettingsStore
@@ -78,31 +103,58 @@ internal static class ErrorLog
     }
 }
 
+/// <summary>
+/// Starting with Windows. An installed copy has a value in the registry. A portable one has a shortcut in the Startup folder,
+/// which everybody can see and delete, and which never changes the start of an installed copy.
+/// </summary>
 internal static class Autostart
 {
-    private const string ValueName = "CrgMonitor";
+    private const string ValueName = "CrgMonitor", ShortcutName = "CRG Monitor Portable.lnk";
 
-    /// <summary>Tests use another key, so that they never change what starts with Windows.</summary>
+    /// <summary>Tests use other places, so that they never change what starts with Windows.</summary>
     internal static string RunKey { get; set; } = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    internal static string StartupFolder { get; set; } = Environment.GetFolderPath(Environment.SpecialFolder.Startup);
 
     /// <summary>Where the Task Manager remembers the programs that the user switched off. The first byte of such a value is odd.</summary>
     internal static string ApprovedKey { get; set; } = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+    internal static string ApprovedFolderKey { get; set; } = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder";
+
+    private static string ShortcutPath => Path.Combine(StartupFolder, ShortcutName);
 
     public static bool Enabled
     {
         get
         {
-            using RegistryKey? key = Registry.CurrentUser.OpenSubKey(RunKey), approved = Registry.CurrentUser.OpenSubKey(ApprovedKey);
-            bool switchedOff = approved?.GetValue(ValueName) is byte[] { Length: > 0 } state && (state[0] & 1) != 0;
-            return key?.GetValue(ValueName) is string && !switchedOff;
+            // A shortcut can lead to where the program was before its folder was moved.
+            if (AppData.IsPortable) return string.Equals(Shortcut.ReadTarget(ShortcutPath), Environment.ProcessPath, StringComparison.OrdinalIgnoreCase) && !IsSwitchedOff(ApprovedFolderKey, ShortcutName);
+            using var key = Registry.CurrentUser.OpenSubKey(RunKey);
+            return key?.GetValue(ValueName) is string && !IsSwitchedOff(ApprovedKey, ValueName);
         }
         set
         {
+            if (AppData.IsPortable)
+            {
+                if (value) Shortcut.Create(ShortcutPath, Environment.ProcessPath!);
+                else File.Delete(ShortcutPath);
+                Forget(ApprovedFolderKey, ShortcutName);
+                return;
+            }
             using var key = Registry.CurrentUser.CreateSubKey(RunKey);
             if (value) key.SetValue(ValueName, $"\"{Environment.ProcessPath}\"");
             else key.DeleteValue(ValueName, throwOnMissingValue: false);
-            using var approved = Registry.CurrentUser.OpenSubKey(ApprovedKey, writable: true);
-            approved?.DeleteValue(ValueName, throwOnMissingValue: false);
+            Forget(ApprovedKey, ValueName);
         }
+    }
+
+    private static bool IsSwitchedOff(string approvedKey, string name)
+    {
+        using var approved = Registry.CurrentUser.OpenSubKey(approvedKey);
+        return approved?.GetValue(name) is byte[] { Length: > 0 } state && (state[0] & 1) != 0;
+    }
+
+    private static void Forget(string approvedKey, string name)
+    {
+        using var approved = Registry.CurrentUser.OpenSubKey(approvedKey, writable: true);
+        approved?.DeleteValue(name, throwOnMissingValue: false);
     }
 }

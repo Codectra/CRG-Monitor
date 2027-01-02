@@ -31,11 +31,13 @@ public sealed class SigningTests : IDisposable
     private string Key => Path.Combine(_folder, "key.pem");
     private string Source => Path.Combine(_folder, "UpdateKey.cs");
     private string Setup => Path.Combine(_folder, "setup's file.exe");
+    private string Portable => Path.Combine(_folder, "portable's file.exe");
 
     public SigningTests()
     {
         File.WriteAllText(Source, "x = 1; Public = \"\"; y = 2;");
         File.WriteAllText(Setup, "installer");
+        File.WriteAllText(Portable, "portable");
     }
 
     public void Dispose() => Directory.Delete(_folder, recursive: true);
@@ -52,12 +54,14 @@ public sealed class SigningTests : IDisposable
         return (process.ExitCode, output);
     }
 
+    private static string Checksum(string content) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(content)));
+
     private static string Quote(string path) => $"'{path.Replace("'", "''")}'";
 
     private (int Code, string Output) CreateKey() => Run("new-update-key.ps1", $"-Key {Quote(Key)} -Source {Quote(Source)}");
 
     private (int Code, string Output) Sign(string password = "only for a test") =>
-        Run("sign-update.ps1", $"-Setup {Quote(Setup)} -Version 1.2.3 -Key {Quote(Key)} -Source {Quote(Source)}", password);
+        Run("sign-update.ps1", $"-Setup {Quote(Setup)} -Portable {Quote(Portable)} -Version 1.2.3 -Key {Quote(Key)} -Source {Quote(Source)}", password);
 
     [PowerShell7Fact]
     public void The_program_accepts_what_the_scripts_sign()
@@ -68,16 +72,20 @@ public sealed class SigningTests : IDisposable
         Assert.Equal(("x = 1; Public = ", "; y = 2;"), (parts[0], parts[2]));
         Assert.StartsWith("-----BEGIN ENCRYPTED PRIVATE KEY-----", File.ReadAllText(Key));
 
-        // The installer was built before the key.
-        File.SetLastWriteTimeUtc(Setup, DateTime.UtcNow.AddHours(-1));
-        Assert.Contains("build.ps1", Sign().Output);
-        Assert.False(File.Exists(Path.Combine(_folder, "update.txt")));
-        File.SetLastWriteTimeUtc(Setup, DateTime.UtcNow);
+        // A program was built before the key.
+        foreach (string program in (string[])[Setup, Portable])
+        {
+            File.SetLastWriteTimeUtc(program, DateTime.UtcNow.AddHours(-1));
+            Assert.Contains("build.ps1", Sign().Output);
+            Assert.False(File.Exists(Path.Combine(_folder, "update.txt")));
+            File.SetLastWriteTimeUtc(program, DateTime.UtcNow);
+        }
 
         (code, output) = Sign();
         Assert.True(code == 0, output);
-        var update = UpdateInfo.Read(File.ReadAllText(Path.Combine(_folder, "update.txt")), parts[1]);
-        Assert.Equal(new UpdateInfo(new(1, 2, 3), Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("installer"u8))), update);
+        string signed = File.ReadAllText(Path.Combine(_folder, "update.txt"));
+        Assert.Equal(new UpdateInfo(new(1, 2, 3), Checksum("installer"), Checksum("portable")), UpdateInfo.Read(signed, parts[1]));
+        Assert.InRange(signed.Length, 1, UpdateInfo.MaxLength / 2); // installed copies refuse a longer one
 
         // A second key would cut off everybody who has the program already.
         string key = File.ReadAllText(Key);
