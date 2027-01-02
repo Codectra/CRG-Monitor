@@ -204,7 +204,7 @@ public partial class OnScreenTests
         using var taskbar = new FakeTaskbar();
         using var strip = new RunningStrip(new());
         OpenMenu(strip);
-        Choose(strip, fromBottom: 4); // About this PC, above the version, the check for updates, Support CRG Monitor and Exit
+        Choose(strip, fromBottom: 4); // Report a problem, above the version, the check for updates, Support CRG Monitor and Exit
         RunningStrip.WaitUntil(() => strip.Find(DialogClass) is not 0 and var dialog && Native.IsWindowVisible(dialog));
         nint window = strip.Find(DialogClass);
         Native.PostMessageW(window, Native.WM_COMMAND, ReportDialog.CopyId, 0);
@@ -252,7 +252,7 @@ public partial class OnScreenTests
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         nint window = 0;
-        RunningStrip.WaitUntil(() => (window = FindWindowExW(0, 0, DialogClass, texts.PcDetails)) != 0 && Native.IsWindowVisible(window));
+        RunningStrip.WaitUntil(() => (window = FindWindowExW(0, 0, DialogClass, ReportDialog.Title(texts))) != 0 && Native.IsWindowVisible(window));
         try { test(window, pages); }
         finally { Native.PostMessageW(window, Native.WM_COMMAND, ReportDialog.CloseId, 0); }
         Assert.True(thread.Join(5000));

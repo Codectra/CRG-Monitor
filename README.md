@@ -88,7 +88,7 @@ It keeps its settings and everything else in the folder `data` next to the progr
 | **Notebook**<br>Windows 11 | Intel Core i9-14900HX, NVIDIA GeForce RTX 5070 Laptop and Intel UHD Graphics, 32 GB memory, NVMe drive | Everything&nbsp;works |
 | **Notebook MSI GE72 2QF Apache Pro**<br>Windows 10 Pro 22H2 | Intel Core i7-5700HQ, NVIDIA GeForce GTX 970M, DDR3L memory | Everything&nbsp;works |
 
-Something does not work, or you tried it on hardware that is not in the table? [Tell us](../../issues), good news too. Right-click the strip, choose **About this PC**, write what you want to say and choose **Send to GitHub**. Your browser opens a new issue with your message and the details of the computer already filled in, and nothing is sent until you confirm it there. It needs a GitHub account and everyone can read it, but the details hold no names and no serial numbers. **Copy** puts the same text into the clipboard.
+Something does not work, or you tried it on hardware that is not in the table? [Tell us](../../issues), good news too. Right-click the strip, choose **Report a problem**, write what you want to say and choose **Send to GitHub**. Your browser opens a new issue with your message and the details of the computer already filled in, and nothing is sent until you confirm it there. It needs a GitHub account and everyone can read it, but the details hold no names and no serial numbers. **Copy** puts the same text into the clipboard.
 
 ## How it works
 

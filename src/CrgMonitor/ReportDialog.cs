@@ -65,6 +65,9 @@ internal static unsafe class ReportDialog
         finally { Native.CloseClipboard(); }
     }
 
+    /// <summary>The words of the menu. The dots there only tell that a window opens.</summary>
+    public static string Title(MenuTexts texts) => texts.ReportProblem.TrimEnd('…');
+
     private static string Message(nint dialog)
     {
         var text = new char[LongestMessage + 1];
@@ -75,7 +78,7 @@ internal static unsafe class ReportDialog
     private static bool CopyOrSay(nint dialog, string text)
     {
         bool copied = Copy(dialog, text);
-        if (!copied) Native.MessageBoxW(dialog, s_texts.CopyFailed, s_texts.PcDetails, Native.MB_ICONWARNING);
+        if (!copied) Native.MessageBoxW(dialog, s_texts.CopyFailed, Title(s_texts), Native.MB_ICONWARNING);
         return copied;
     }
 
@@ -85,7 +88,7 @@ internal static unsafe class ReportDialog
         if (address.Length > Issue.LongestAddress)
         {
             if (!CopyOrSay(dialog, body.ReplaceLineEndings("\r\n"))) return;
-            Native.MessageBoxW(dialog, s_texts.TooLongToSend, s_texts.PcDetails, Native.MB_ICONINFORMATION);
+            Native.MessageBoxW(dialog, s_texts.TooLongToSend, Title(s_texts), Native.MB_ICONINFORMATION);
             address = Issue.Address(s_issueTitle, "");
         }
         s_openPage(address);
@@ -124,7 +127,7 @@ internal static unsafe class ReportDialog
         const short width = 260, margin = 7, inside = width - 2 * margin, line = 9, messageHeight = 42, reportHeight = 104, button = 50, sendButton = 92, buttonHeight = 14, space = 4;
         const int messageTop = margin + line + 2, reportTop = messageTop + messageHeight + margin, noteTop = reportTop + reportHeight + margin, buttonTop = noteTop + 2 * line + space;
         const uint textBox = TabStop | Border | MultiLine | AutoVerticalScroll | VerticalScroll;
-        var template = new DialogTemplate(Popup | Caption | SystemMenu | ModalFrame | SetFont | AtMouse, 7, width, buttonTop + buttonHeight + margin, texts.PcDetails);
+        var template = new DialogTemplate(Popup | Caption | SystemMenu | ModalFrame | SetFont | AtMouse, 7, width, buttonTop + buttonHeight + margin, Title(texts));
         template.Control(StaticClass, 0, QuestionId, margin, margin, inside, line, texts.WhatFails);
         template.Control(EditClass, textBox | WantReturn, MessageId, margin, messageTop, inside, messageHeight, "");
         template.Control(EditClass, textBox | ReadOnly, TextId, margin, reportTop, inside, reportHeight, "");

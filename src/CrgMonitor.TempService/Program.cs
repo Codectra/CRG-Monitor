@@ -27,7 +27,7 @@ internal static unsafe class TempService
             if (ServiceNative.StartServiceCtrlDispatcherW(table)) return 0;
         }
         int error = Marshal.GetLastPInvokeError();
-        Console.WriteLine("This is a Windows service. What it reads is shown under About this PC in the menu of the strip.");
+        Console.WriteLine("This is a Windows service. What it reads is shown under Report a problem in the menu of the strip.");
         return error;
     }
 

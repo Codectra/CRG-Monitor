@@ -23,7 +23,7 @@ public sealed record MenuTexts(
     string CheckNow, string UpToDate, string UpdateFound, string CheckFailed,
     string AlreadyRunning, string CannotSave,
     string AdminTemperatures, string DriverNeeded, string DriverFailed,
-    string Support, string PcDetails, string WhatFails, string SendToGitHub, string SendNote, string TooLongToSend, string Copy, string Close, string CopyFailed)
+    string Support, string ReportProblem, string WhatFails, string SendToGitHub, string SendNote, string TooLongToSend, string Copy, string Close, string CopyFailed)
 {
     public static string OwnName(Language language) => language switch
     {
@@ -108,7 +108,7 @@ public sealed record MenuTexts(
             "Teploty procesora, pamäte a dosky potrebujú bezplatný ovládač PawnIO, ktorý v tomto počítači nie je. Zostane vo Windows, kým ho neodinštalujete.\n\nStiahnuť ho od jeho autora a nainštalovať?",
             "Ovládač PawnIO sa nepodarilo nainštalovať. Skúste to neskôr.",
             "Podporiť CRG Monitor",
-            "Údaje o počítači", "Čo nefunguje?", "Odoslať na GitHub…", "V prehliadači sa otvorí GitHub, kde správu potvrdíte. Potrebujete tam účet a správu si môže prečítať ktokoľvek.",
+            "Nahlásiť problém…", "Čo nefunguje?", "Odoslať na GitHub…", "V prehliadači sa otvorí GitHub, kde správu potvrdíte. Potrebujete tam účet a správu si môže prečítať ktokoľvek.",
             "Text je príliš dlhý na automatické vyplnenie. Je skopírovaný, vložte ho na stránku klávesmi Ctrl+V.", "Kopírovať", "Zavrieť",
             "Nič sa neskopírovalo, schránku práve používa iný program. Skúste to o chvíľu znova."),
         Language.Czech => new(
@@ -130,7 +130,7 @@ public sealed record MenuTexts(
             "Teploty procesoru, paměti a desky potřebují bezplatný ovladač PawnIO, který v tomto počítači není. Zůstane ve Windows, dokud ho neodinstalujete.\n\nStáhnout ho od jeho autora a nainstalovat?",
             "Ovladač PawnIO se nepodařilo nainstalovat. Zkuste to později.",
             "Podpořit CRG Monitor",
-            "Údaje o počítači", "Co nefunguje?", "Odeslat na GitHub…", "V prohlížeči se otevře GitHub, kde zprávu potvrdíte. Potřebujete tam účet a zprávu si může přečíst kdokoli.",
+            "Nahlásit problém…", "Co nefunguje?", "Odeslat na GitHub…", "V prohlížeči se otevře GitHub, kde zprávu potvrdíte. Potřebujete tam účet a zprávu si může přečíst kdokoli.",
             "Text je příliš dlouhý na automatické vyplnění. Je zkopírovaný, vložte ho na stránku klávesami Ctrl+V.", "Kopírovat", "Zavřít",
             "Nic se nezkopírovalo, schránku právě používá jiný program. Zkuste to za chvíli znovu."),
         Language.Polish => new(
@@ -152,7 +152,7 @@ public sealed record MenuTexts(
             "Temperatury procesora, pamięci i płyty głównej wymagają bezpłatnego sterownika PawnIO, którego nie ma na tym komputerze. Pozostanie w systemie Windows, dopóki go nie odinstalujesz.\n\nPobrać go od autora i zainstalować?",
             "Nie udało się zainstalować sterownika PawnIO. Spróbuj później.",
             "Wesprzyj CRG Monitor",
-            "Informacje o komputerze", "Co nie działa?", "Wyślij na GitHub…", "W przeglądarce otworzy się GitHub, gdzie potwierdzisz wiadomość. Potrzebujesz tam konta, a wiadomość może przeczytać każdy.",
+            "Zgłoś problem…", "Co nie działa?", "Wyślij na GitHub…", "W przeglądarce otworzy się GitHub, gdzie potwierdzisz wiadomość. Potrzebujesz tam konta, a wiadomość może przeczytać każdy.",
             "Tekst jest zbyt długi, aby wypełnić go automatycznie. Został skopiowany, wklej go na stronie klawiszami Ctrl+V.", "Kopiuj", "Zamknij",
             "Nic nie zostało skopiowane, schowek jest używany przez inny program. Spróbuj ponownie za chwilę."),
         Language.Hungarian => new(
@@ -174,7 +174,7 @@ public sealed record MenuTexts(
             "A processzor, a memória és az alaplap hőmérsékletéhez az ingyenes PawnIO illesztőprogram szükséges, amely nincs telepítve ezen a számítógépen. A Windowsban marad, amíg el nem távolítja.\n\nLetölti a szerzőjétől, és telepíti?",
             "A PawnIO illesztőprogramot nem sikerült telepíteni. Próbálja meg később.",
             "CRG Monitor támogatása",
-            "A számítógép adatai", "Mi nem működik?", "Küldés a GitHubra…", "A böngészőben megnyílik a GitHub, ott erősítheti meg az üzenetet. Fiók szükséges hozzá, és az üzenetet bárki elolvashatja.",
+            "Hiba bejelentése…", "Mi nem működik?", "Küldés a GitHubra…", "A böngészőben megnyílik a GitHub, ott erősítheti meg az üzenetet. Fiók szükséges hozzá, és az üzenetet bárki elolvashatja.",
             "A szöveg túl hosszú az automatikus kitöltéshez. A vágólapra került, illessze be az oldalon a Ctrl+V billentyűkkel.", "Másolás", "Bezárás",
             "Semmi sem lett kimásolva, a vágólapot egy másik program használja. Próbálja újra egy kis idő múlva."),
         Language.German => new(
@@ -196,7 +196,7 @@ public sealed record MenuTexts(
             "Die Temperaturen von Prozessor, Arbeitsspeicher und Mainboard benötigen den kostenlosen Treiber PawnIO, der auf diesem Computer nicht installiert ist. Er bleibt in Windows, bis Sie ihn deinstallieren.\n\nVon seinem Autor herunterladen und installieren?",
             "Der Treiber PawnIO konnte nicht installiert werden. Versuchen Sie es später.",
             "CRG Monitor unterstützen",
-            "Infos zum PC", "Was funktioniert nicht?", "An GitHub senden…", "GitHub öffnet sich im Browser, dort bestätigen Sie die Nachricht. Sie brauchen dort ein Konto, und jeder kann sie lesen.",
+            "Problem melden…", "Was funktioniert nicht?", "An GitHub senden…", "GitHub öffnet sich im Browser, dort bestätigen Sie die Nachricht. Sie brauchen dort ein Konto, und jeder kann sie lesen.",
             "Der Text ist zu lang, um automatisch eingetragen zu werden. Er wurde kopiert, fügen Sie ihn auf der Seite mit Strg+V ein.", "Kopieren", "Schließen",
             "Es wurde nichts kopiert, ein anderes Programm verwendet gerade die Zwischenablage. Bitte versuchen Sie es gleich noch einmal."),
         Language.Ukrainian => new(
@@ -218,7 +218,7 @@ public sealed record MenuTexts(
             "Для температури процесора, пам'яті та материнської плати потрібен безкоштовний драйвер PawnIO, якого немає на цьому комп'ютері. Він залишиться у Windows, доки ви його не видалите.\n\nЗавантажити його від автора та встановити?",
             "Не вдалося встановити драйвер PawnIO. Спробуйте пізніше.",
             "Підтримати CRG Monitor",
-            "Відомості про комп’ютер", "Що не працює?", "Надіслати на GitHub…", "У браузері відкриється GitHub, де ви підтвердите повідомлення. Там потрібен обліковий запис, і повідомлення зможе прочитати будь-хто.",
+            "Повідомити про проблему…", "Що не працює?", "Надіслати на GitHub…", "У браузері відкриється GitHub, де ви підтвердите повідомлення. Там потрібен обліковий запис, і повідомлення зможе прочитати будь-хто.",
             "Текст задовгий, щоб заповнити його автоматично. Його скопійовано, вставте його на сторінці клавішами Ctrl+V.", "Копіювати", "Закрити",
             "Нічого не скопійовано, буфер обміну зараз використовує інша програма. Спробуйте ще раз трохи згодом."),
         Language.Spanish => new(
@@ -240,7 +240,7 @@ public sealed record MenuTexts(
             "Las temperaturas del procesador, la memoria y la placa base necesitan el controlador gratuito PawnIO, que no está instalado en este equipo. Permanecerá en Windows hasta que lo desinstale.\n\n¿Descargarlo de su autor e instalarlo?",
             "No se pudo instalar el controlador PawnIO. Inténtelo más tarde.",
             "Apoyar CRG Monitor",
-            "Datos del equipo", "¿Qué no funciona?", "Enviar a GitHub…", "Se abrirá GitHub en el navegador, donde confirmará el mensaje. Necesita una cuenta y cualquiera podrá leerlo.",
+            "Informar de un problema…", "¿Qué no funciona?", "Enviar a GitHub…", "Se abrirá GitHub en el navegador, donde confirmará el mensaje. Necesita una cuenta y cualquiera podrá leerlo.",
             "El texto es demasiado largo para rellenarlo automáticamente. Se ha copiado, péguelo en la página con Ctrl+V.", "Copiar", "Cerrar",
             "No se copió nada, otro programa está usando el portapapeles. Inténtelo de nuevo en un momento."),
         Language.French => new(
@@ -262,7 +262,7 @@ public sealed record MenuTexts(
             "Les températures du processeur, de la mémoire et de la carte mère nécessitent le pilote gratuit PawnIO, qui n'est pas installé sur cet ordinateur. Il restera dans Windows jusqu'à ce que vous le désinstalliez.\n\nLe télécharger auprès de son auteur et l'installer ?",
             "Impossible d'installer le pilote PawnIO. Réessayez plus tard.",
             "Soutenir CRG Monitor",
-            "Informations sur le PC", "Qu'est-ce qui ne fonctionne pas ?", "Envoyer sur GitHub…", "GitHub s'ouvre dans le navigateur, où vous confirmez le message. Il faut y avoir un compte et tout le monde peut le lire.",
+            "Signaler un problème…", "Qu'est-ce qui ne fonctionne pas ?", "Envoyer sur GitHub…", "GitHub s'ouvre dans le navigateur, où vous confirmez le message. Il faut y avoir un compte et tout le monde peut le lire.",
             "Le texte est trop long pour être rempli automatiquement. Il a été copié, collez-le dans la page avec Ctrl+V.", "Copier", "Fermer",
             "Rien n'a été copié, un autre programme utilise le presse-papiers. Réessayez dans un instant."),
         Language.Italian => new(
@@ -284,7 +284,7 @@ public sealed record MenuTexts(
             "Le temperature di processore, memoria e scheda madre richiedono il driver gratuito PawnIO, che non è installato in questo computer. Resterà in Windows finché non lo disinstalli.\n\nScaricarlo dal suo autore e installarlo?",
             "Impossibile installare il driver PawnIO. Riprova più tardi.",
             "Sostieni CRG Monitor",
-            "Informazioni sul PC", "Che cosa non funziona?", "Invia a GitHub…", "Nel browser si apre GitHub, dove confermi il messaggio. Serve un account e chiunque può leggerlo.",
+            "Segnala un problema…", "Che cosa non funziona?", "Invia a GitHub…", "Nel browser si apre GitHub, dove confermi il messaggio. Serve un account e chiunque può leggerlo.",
             "Il testo è troppo lungo per essere inserito automaticamente. È stato copiato, incollalo nella pagina con Ctrl+V.", "Copia", "Chiudi",
             "Non è stato copiato nulla, un altro programma sta usando gli appunti. Riprova tra un momento."),
         Language.Portuguese => new(
@@ -306,7 +306,7 @@ public sealed record MenuTexts(
             "As temperaturas do processador, da memória e da placa-mãe precisam do driver gratuito PawnIO, que não está instalado neste computador. Ele permanecerá no Windows até que você o desinstale.\n\nBaixá-lo do autor e instalá-lo?",
             "Não foi possível instalar o driver PawnIO. Tente mais tarde.",
             "Apoiar o CRG Monitor",
-            "Dados do computador", "O que não funciona?", "Enviar para o GitHub…", "O GitHub abre no navegador, onde você confirma a mensagem. É preciso ter uma conta, e qualquer pessoa pode lê-la.",
+            "Relatar um problema…", "O que não funciona?", "Enviar para o GitHub…", "O GitHub abre no navegador, onde você confirma a mensagem. É preciso ter uma conta, e qualquer pessoa pode lê-la.",
             "O texto é longo demais para ser preenchido automaticamente. Ele foi copiado, cole-o na página com Ctrl+V.", "Copiar", "Fechar",
             "Nada foi copiado, outro programa está usando a área de transferência. Tente novamente em instantes."),
         Language.Russian => new(
@@ -328,7 +328,7 @@ public sealed record MenuTexts(
             "Для температуры процессора, памяти и материнской платы нужен бесплатный драйвер PawnIO, которого нет на этом компьютере. Он останется в Windows, пока вы его не удалите.\n\nСкачать его у автора и установить?",
             "Не удалось установить драйвер PawnIO. Попробуйте позже.",
             "Поддержать CRG Monitor",
-            "Сведения о компьютере", "Что не работает?", "Отправить на GitHub…", "В браузере откроется GitHub, где вы подтвердите сообщение. Там нужна учётная запись, и сообщение сможет прочитать любой.",
+            "Сообщить о проблеме…", "Что не работает?", "Отправить на GitHub…", "В браузере откроется GitHub, где вы подтвердите сообщение. Там нужна учётная запись, и сообщение сможет прочитать любой.",
             "Текст слишком длинный, чтобы заполнить его автоматически. Он скопирован, вставьте его на странице клавишами Ctrl+V.", "Копировать", "Закрыть",
             "Ничего не скопировано, буфер обмена сейчас занят другой программой. Повторите попытку чуть позже."),
         Language.Chinese => new(
@@ -350,7 +350,7 @@ public sealed record MenuTexts(
             "读取处理器、内存和主板的温度需要免费的 PawnIO 驱动程序，而此电脑尚未安装。它会一直保留在 Windows 中，直到您将其卸载。\n\n要从其作者处下载并安装吗？",
             "无法安装 PawnIO 驱动程序。请稍后再试。",
             "支持 CRG Monitor",
-            "电脑信息", "哪里有问题？", "发送到 GitHub…", "浏览器会打开 GitHub，您在那里确认后才会发送。您需要 GitHub 帐户，所有人都能看到内容。",
+            "报告问题…", "哪里有问题？", "发送到 GitHub…", "浏览器会打开 GitHub，您在那里确认后才会发送。您需要 GitHub 帐户，所有人都能看到内容。",
             "文本太长，无法自动填写。内容已复制，请在页面上按 Ctrl+V 粘贴。", "复制", "关闭",
             "未复制任何内容，另一个程序正在使用剪贴板。请稍后重试。"),
         Language.Japanese => new(
@@ -372,7 +372,7 @@ public sealed record MenuTexts(
             "CPU、メモリ、マザーボードの温度を表示するには、無料の PawnIO ドライバーが必要ですが、このコンピューターにはインストールされていません。アンインストールするまで Windows に残ります。\n\n作者のサイトからダウンロードしてインストールしますか？",
             "PawnIO ドライバーをインストールできませんでした。しばらくしてからもう一度お試しください。",
             "CRG Monitor を応援する",
-            "PC の情報", "何が動作しませんか？", "GitHub に送信…", "ブラウザーで GitHub が開き、そこで内容を確認して送信します。アカウントが必要で、内容は誰でも読めます。",
+            "問題を報告…", "何が動作しませんか？", "GitHub に送信…", "ブラウザーで GitHub が開き、そこで内容を確認して送信します。アカウントが必要で、内容は誰でも読めます。",
             "テキストが長すぎるため、自動で入力できません。コピーしたので、ページで Ctrl+V を押して貼り付けてください。", "コピー", "閉じる",
             "何もコピーされませんでした。別のプログラムがクリップボードを使用しています。少し待ってからもう一度お試しください。"),
         _ => new(
@@ -394,7 +394,7 @@ public sealed record MenuTexts(
             "The temperatures of the CPU, memory and motherboard need the free PawnIO driver, which is not installed on this computer. It stays in Windows until you uninstall it.\n\nDownload it from its author and install it?",
             "The PawnIO driver could not be installed. Try again later.",
             "Support CRG Monitor",
-            "About this PC", "What does not work?", "Send to GitHub…", "GitHub opens in your browser, where you confirm the message. You need an account there and everyone can read it.",
+            "Report a problem…", "What does not work?", "Send to GitHub…", "GitHub opens in your browser, where you confirm the message. You need an account there and everyone can read it.",
             "The text is too long to be filled in for you. It was copied, so paste it into the page with Ctrl+V.", "Copy", "Close",
             "Nothing was copied, another program is using the clipboard. Please try again in a moment."),
     };

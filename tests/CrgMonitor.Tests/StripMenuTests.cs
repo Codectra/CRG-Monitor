@@ -223,11 +223,11 @@ public partial class StripMenuTests
 
     [Theory]
     [MemberData(nameof(Languages))]
-    public void The_details_of_the_pc_are_offered_in_every_language_right_above_the_version(Language language)
+    public void Reporting_a_problem_is_offered_in_every_language_right_above_the_version(Language language)
     {
         var rows = Read(new() { Language = language });
         var row = rows.Single(row => row.Command == MenuCommand.Report);
-        Assert.Equal(MenuTexts.For(language).PcDetails, row.Text);
+        Assert.Equal(MenuTexts.For(language).ReportProblem, row.Text);
         Assert.True(row.Enabled);
         Assert.Equal(MenuCommand.Version, rows[rows.IndexOf(row) + 1].Command);
     }

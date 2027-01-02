@@ -29,7 +29,8 @@ public class MenuTextsTests
         AllDifferent([t.Show, t.Number, t.Graph, t.NumberAndGraph, t.MoveLeft, t.MoveRight, t.MoveUp, t.MoveDown, t.Rename, t.Remove, t.RedFrom]);
         AllDifferent([t.Temperatures, t.AddTemperature, t.Placement, t.Look, t.GraphType, t.Width, t.Colors, t.Refresh, t.Autostart, t.LanguageMenu, t.CheckForUpdates, t.CheckNow, t.UpdateTo, t.Support, t.Exit]);
         AllDifferent([t.UpToDate, t.UpdateFound, t.CheckFailed, t.UpdateFailed]);
-        AllDifferent([t.PcDetails, t.WhatFails, t.SendToGitHub, t.Copy, t.Close]);
+        AllDifferent([t.ReportProblem, t.WhatFails, t.SendToGitHub, t.Copy, t.Close]);
+        Assert.EndsWith("…", t.ReportProblem); // it opens a window
         Assert.All([t.SendToGitHub, t.SendNote], text => Assert.Contains("GitHub", text));
         Assert.EndsWith("…", t.SendToGitHub); // it does not send by itself yet
         Assert.Contains("+V", t.TooLongToSend);
@@ -44,9 +45,9 @@ public class MenuTextsTests
     public void Texts_are_in_their_places()
     {
         var t = MenuTexts.For(Language.English);
-        Assert.Equal(["Look", "Graph type", "Width", "Colors", "Refresh interval", "Check for updates", "Support CRG Monitor", "Exit"], new[] { t.Look, t.GraphType, t.Width, t.Colors, t.Refresh, t.CheckForUpdates, t.Support, t.Exit });
+        Assert.Equal(["Look", "Graph type", "Width", "Colors", "Refresh interval", "Check for updates", "Support CRG Monitor", "Exit", "Report a problem…"], new[] { t.Look, t.GraphType, t.Width, t.Colors, t.Refresh, t.CheckForUpdates, t.Support, t.Exit, t.ReportProblem });
         t = MenuTexts.For(Language.Slovak);
-        Assert.Equal(["Vzhľad", "Typ grafu", "Šírka", "Farby", "Obnovovanie", "Kontrolovať aktualizácie", "Podporiť CRG Monitor", "Ukončiť"], new[] { t.Look, t.GraphType, t.Width, t.Colors, t.Refresh, t.CheckForUpdates, t.Support, t.Exit });
+        Assert.Equal(["Vzhľad", "Typ grafu", "Šírka", "Farby", "Obnovovanie", "Kontrolovať aktualizácie", "Podporiť CRG Monitor", "Ukončiť", "Nahlásiť problém…"], new[] { t.Look, t.GraphType, t.Width, t.Colors, t.Refresh, t.CheckForUpdates, t.Support, t.Exit, t.ReportProblem });
         Assert.All(Enum.GetValues<Language>(), language => Assert.Equal(StripWidthWords[language], MenuTexts.For(language).Name(StripWidth.Narrow)));
         t = MenuTexts.For(Language.English);
         string[] Places(bool side) => Enum.GetValues<StripPlacement>().Select(placement => t.Name(placement, side)).ToArray();
