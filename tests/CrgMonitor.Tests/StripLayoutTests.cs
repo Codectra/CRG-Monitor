@@ -165,6 +165,104 @@ public class StripLayoutTests
         Assert.Equal(["ram", "gpu"], Build(Hide(s, "cpu")).Items.Select(i => i.Entry.Id));
     }
 
+    private static StripPlan Stack(AppSettings settings, double scale = 1, bool ramTemperature = false, int height = 1000)
+    {
+        settings.Placement = StripPlacement.Vertical;
+        return Build(settings, scale, height, ramTemperature: ramTemperature);
+    }
+
+    [Theory]
+    [MemberData(nameof(EveryCombination))]
+    public void A_floating_strip_looks_like_the_one_on_the_taskbar_and_is_as_high_as_it_needs(StripStyle style, DisplayMode mode, bool temperatures, bool ramTemperature, double scale, int height)
+    {
+        foreach (var width in Widths)
+        {
+            var settings = With(style, mode, temperatures, width: width);
+            settings.Update(settings.Entries[1] with { Mode = DisplayMode.Number }); // lower than the others
+            var strip = Build(settings, scale, height, ramTemperature: ramTemperature);
+            settings.Placement = StripPlacement.Horizontal;
+            var plan = Build(settings, scale, height, ramTemperature: ramTemperature);
+            NothingOverlaps(plan, plan.Height);
+            Assert.Equal(strip.Width, plan.Width);
+            Assert.Equal(strip.Items.Select(item => (item.X, item.Width)), plan.Items.Select(item => (item.X, item.Width)));
+            // The space around is the same, only the text over a graph keeps its distance from a graph that is not shown.
+            int padding = (int)Math.Round(8 * scale), more = style == StripStyle.Overlay ? padding : 0;
+            Assert.InRange(plan.Items.Min(item => Rows(item).Top), padding, padding + more);
+            Assert.InRange(plan.Items.Max(item => Rows(item).Bottom), plan.Height - padding - more, plan.Height - padding);
+            var moved = plan.Items.Zip(strip.Items, (floating, item) => Rows(floating).Top - Rows(item).Top);
+            Assert.True(moved.Max() - moved.Min() <= 1, $"The items moved by {string.Join(", ", moved)}");
+        }
+    }
+
+    private static (int Top, int Bottom) Rows(StripItem item)
+    {
+        var all = item.Texts.Select(t => (Top: t.Y, Bottom: t.Y + t.Height)).ToList();
+        if (item.Graph is { } g) all.Add((g.Y, g.Y + g.Height));
+        return (all.Min(r => r.Top), all.Max(r => r.Bottom));
+    }
+
+    [Theory]
+    [MemberData(nameof(EveryCombination))]
+    public void In_a_stack_nothing_leaves_its_place_or_overlaps(StripStyle style, DisplayMode mode, bool temperatures, bool ramTemperature, double scale, int height)
+    {
+        foreach (var width in Widths)
+        {
+            var settings = With(style, mode, temperatures, name: "WWWWWWWWWWWW", width: width);
+            settings.Update(settings.Entries[1] with { Mode = DisplayMode.Number }); // not all of them have a graph
+            var plan = Stack(settings, scale, ramTemperature, height);
+            Assert.Equal(4, plan.Items.Length);
+            int padding = (int)Math.Round(8 * scale), previousBottom = 0;
+            foreach (var item in plan.Items)
+            {
+                var (top, bottom) = Rows(item);
+                int more = style == StripStyle.Overlay && item.Graph is null ? padding : 0;
+                Assert.InRange(top, previousBottom + padding, previousBottom + 2 * padding + more);
+                previousBottom = bottom;
+                Assert.Equal(padding, item.X);
+                Assert.Equal(plan.Width - 2 * padding, item.Width);
+                Assert.All(item.Texts, t => Assert.True(t.X >= item.X && t.X + t.Width <= item.X + item.Width, $"{t}"));
+                for (int i = 0; i < item.Texts.Length; i++)
+                    for (int j = i + 1; j < item.Texts.Length; j++)
+                        Assert.False(Overlap(item.Texts[i], item.Texts[j]), $"{item.Texts[i]} and {item.Texts[j]}");
+                if (item.Graph is not { } g) continue;
+                Assert.True(g.X >= item.X && g.X + g.Width <= item.X + item.Width && g.Width > 0 && g.Height > 0, $"{g}");
+                if (g.Kind != GraphKind.Backdrop)
+                    Assert.All(item.Texts, t => Assert.False(Overlap(t, new(t.Role, 0, g.X, g.Y, g.Width, g.Height, default)), $"{t} and {g}"));
+            }
+            Assert.InRange(plan.Height, previousBottom + padding, previousBottom + padding + (style == StripStyle.Overlay ? padding : 0));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Styles))]
+    public void In_a_stack_graphs_and_numbers_are_in_columns(StripStyle style)
+    {
+        foreach (var width in Widths)
+        {
+            // RAM has no temperature here and the last item has no load.
+            var items = Stack(With(style, name: "WWWWWWWWWWWW", width: width)).Items;
+            TextBox Of(StripItem item, TextRole role) => item.Texts.Single(t => t.Role == role);
+            Assert.Single(items.Take(3).Select(item => (Of(item, TextRole.Percent).X, Of(item, TextRole.Percent).Width)).Distinct());
+            Assert.Single(items.Take(2).Select(item => (Of(item, TextRole.Temperature).X, Of(item, TextRole.Temperature).Width)).Distinct());
+            Assert.Single(items.Select(item => Of(item, TextRole.Label).X).Distinct());
+            if (style == StripStyle.Columns) continue;
+            Assert.Single(items.Select(item => item.Graph!.Value.X).Distinct());
+            // In the narrow line style the temperature is next to the graph, if there is one.
+            if (style == StripStyle.Line && width == StripWidth.Narrow) continue;
+            Assert.Single(items.Select(item => item.Graph!.Value.Width).Distinct());
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Styles))]
+    public void A_stack_is_narrower_and_higher_than_the_strip_on_the_taskbar(StripStyle style)
+    {
+        StripPlan strip = Build(With(style)), stack = Stack(With(style));
+        Assert.True(stack.Width < strip.Width && stack.Height > strip.Height);
+        Assert.Equal(48, strip.Height);
+        Assert.Equal(strip.Items.Select(item => item.Entry.Id), stack.Items.Select(item => item.Entry.Id));
+    }
+
     [Fact]
     public void Nothing_visible_gives_no_items() =>
         Assert.Empty(Build(Hide(new(), "cpu", "gpu", "ram")).Items);
