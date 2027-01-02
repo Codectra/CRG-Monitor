@@ -89,6 +89,29 @@ public unsafe class StripRendererTests
         });
     }
 
+    /// <summary>Between two items there is empty space, a thin line as high as the graphs and empty space again.</summary>
+    [Theory]
+    [InlineData(48, 96, false)]
+    [InlineData(72, 144, true)]
+    public void Thin_lines_separate_the_items_of_the_vertical_style(int height, uint dpi, bool light)
+    {
+        using var renderer = new StripRenderer();
+        foreach (var style in Enum.GetValues<StripStyle>())
+        {
+            var size = Draw(renderer, Settings(style), Values, height, dpi, light);
+            var pixels = Pixels(renderer, size);
+            uint[] Column(int x) => Enumerable.Range(0, size.Height).Select(y => pixels[y * size.Width + x]).Where(pixel => pixel != 0x01000000).ToArray();
+            int lines = 0, width = (int)Math.Round(dpi / 96.0);
+            for (int x = 1; x < size.Width - width; x++)
+            {
+                if (Column(x - 1).Length > 0 || Column(x + width).Length > 0) continue;
+                var line = Enumerable.Range(x, width).SelectMany(Column).ToArray();
+                if (line.Length == width * (int)Math.Round(29 * dpi / 96.0) && line.Distinct().Count() == 1) lines++;
+            }
+            Assert.Equal(style == StripStyle.Vertical ? 3 : 0, lines);
+        }
+    }
+
     private static readonly StripPlacement[] OnTaskbar = [StripPlacement.TaskbarStart, StripPlacement.TaskbarCenter, StripPlacement.TaskbarEnd];
 
     [Theory]

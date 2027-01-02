@@ -109,7 +109,7 @@ public class StripLayoutTests
     [Fact]
     public void In_the_line_style_the_text_row_and_the_graph_are_equally_wide()
     {
-        foreach (var item in Build(With(StripStyle.Line)).Items.Concat(Build(With(StripStyle.Line, width: StripWidth.Wide)).Items))
+        foreach (var item in Build(With(StripStyle.Line), ramTemperature: true).Items.Concat(Build(With(StripStyle.Line, width: StripWidth.Wide), ramTemperature: true).Items))
         {
             Assert.Equal(item.X, item.Graph!.Value.X);
             Assert.Equal(item.Width, item.Graph.Value.Width);
@@ -137,8 +137,140 @@ public class StripLayoutTests
         Assert.Equal(cpu.X + cpu.Width, temperature.X + temperature.Width);
         Assert.Equal((cpu.Graph!.Value.Y, cpu.Graph.Value.Height), (temperature.Y, temperature.Height));
         Assert.True(cpu.Graph.Value.Width >= 20, $"{cpu.Graph}");
-        // Without a temperature the graph gets the whole width.
-        Assert.Equal(narrow.Items[2].Width, narrow.Items[2].Graph!.Value.Width);
+    }
+
+    private static TextBox Of(StripItem item, TextRole role) => item.Texts.Single(t => t.Role == role);
+
+    private static (int, int) RowOf(StripItem item, TextRole role) => (Of(item, role).Y, Of(item, role).Height);
+
+    /// <summary>Whatever an item shows, its name, its numbers and its graph are where the other items have them.</summary>
+    [Theory]
+    [MemberData(nameof(Styles))]
+    public void Every_item_has_everything_at_the_same_place(StripStyle style)
+    {
+        foreach (var width in Widths)
+            foreach (bool ramTemperature in (bool[])[true, false])
+                foreach (string name in (string[])["X", "SSD"])
+                    foreach (double scale in (double[])[1, 1.25, 1.5])
+                    {
+                        var items = Build(With(style, name: name, width: width), scale, (int)(48 * scale), ramTemperature: ramTemperature).Items;
+                        (int, int, int) Place(StripItem item, TextRole role) => (Of(item, role).X - item.X, Of(item, role).Y, Of(item, role).Height);
+                        string which = $"{width}, {name}, {scale}, RAM {ramTemperature}";
+                        void Same<T>(IEnumerable<T> places, string what) => Assert.True(places.Distinct().Count() == 1, $"{what} ({which}): {string.Join(" ", places)}");
+                        Same(items.Select(item => item.Width), "widths");
+                        Same(items.Select(item => Place(item, TextRole.Label)), "names");
+                        Same(items.Select(item => item.Graph is { } g ? g with { X = g.X - item.X } : default), "graphs");
+                        Same(items.Take(3).Select(item => Place(item, TextRole.Percent)), "loads");
+                        // In some looks the only number of an added item is as large as the loads, so it is where they are.
+                        bool large = style is StripStyle.Big or StripStyle.Overlay;
+                        Same(items.Take(3).Where(item => Has(item, TextRole.Temperature)).Select(item => Place(item, TextRole.Temperature))
+                            .Concat(large ? [] : [Place(items[3], TextRole.Temperature)]), "temperatures");
+                        if (large) Same([Place(items[0], TextRole.Percent), Place(items[3], TextRole.Temperature)], "large numbers");
+                    }
+    }
+
+    [Fact]
+    public void Names_next_to_large_numbers_are_in_the_middle_when_nothing_is_below_them()
+    {
+        foreach (var item in Build(With(StripStyle.Big, temperatures: false)).Items)
+            Assert.Equal(RowOf(item, item.Entry.Id == Added ? TextRole.Temperature : TextRole.Percent), RowOf(item, TextRole.Label));
+    }
+
+    /// <summary>The load is always above the temperature, also in an item that has only one of them.</summary>
+    [Theory]
+    [InlineData(StripStyle.Line)]
+    [InlineData(StripStyle.Vertical)]
+    [InlineData(StripStyle.Columns)]
+    public void A_single_number_is_in_the_row_where_the_other_items_have_it(StripStyle style)
+    {
+        foreach (var width in style == StripStyle.Line ? [StripWidth.Narrow] : Widths)
+            foreach (var mode in (DisplayMode[])[DisplayMode.Both, DisplayMode.Number])
+            {
+                var items = Build(With(style, mode, width: width)).Items; // RAM has no temperature here and the last item has no load
+                Assert.Single(items.Take(3).Select(item => RowOf(item, TextRole.Percent)).Distinct());
+                Assert.Single(items.Where(item => Has(item, TextRole.Temperature)).Select(item => RowOf(item, TextRole.Temperature)).Distinct());
+                Assert.True(RowOf(items[0], TextRole.Percent).Item1 < RowOf(items[3], TextRole.Temperature).Item1);
+                Assert.Single(items.Select(item => RowOf(item, TextRole.Label)).Distinct());
+            }
+    }
+
+    [Theory]
+    [InlineData(StripStyle.Line)]
+    [InlineData(StripStyle.Vertical)]
+    [InlineData(StripStyle.Columns)]
+    public void When_no_item_has_two_numbers_all_of_them_are_in_one_row(StripStyle style)
+    {
+        var items = Build(With(style, temperatures: false, width: StripWidth.Narrow)).Items;
+        Assert.Single(items.Select(item => RowOf(item, item.Entry.Id == Added ? TextRole.Temperature : TextRole.Percent)).Distinct());
+        if (style == StripStyle.Line) Assert.All(items, item => Assert.Equal(item.Width, item.Graph!.Value.Width));
+    }
+
+    [Theory]
+    [InlineData(StripStyle.Line, StripWidth.Narrow)]
+    [InlineData(StripStyle.Vertical, StripWidth.Narrow)]
+    [InlineData(StripStyle.Vertical, StripWidth.Normal)]
+    [InlineData(StripStyle.Vertical, StripWidth.Wide)]
+    public void Graphs_are_equally_wide_whatever_an_item_shows(StripStyle style, StripWidth width)
+    {
+        foreach (string name in (string[])["X", "H₂O", "WWWWWWWWWWWW"])
+        {
+            var settings = With(style, name: name, width: width);
+            settings.Add("disk:A", "SSD");
+            settings.Update(settings.Find("disk:A")! with { Mode = DisplayMode.Graph });
+            foreach (var plan in (StripPlan[])[Build(settings), Build(settings, ramTemperature: true)])
+                Assert.Single(plan.Items.Select(item => item.Graph!.Value.Width).Distinct());
+        }
+    }
+
+    [Fact]
+    public void In_the_vertical_style_the_numbers_are_behind_the_graph()
+    {
+        foreach (var placement in (StripPlacement[])[StripPlacement.TaskbarEnd, StripPlacement.Vertical])
+            foreach (var width in Widths)
+            {
+                var settings = With(StripStyle.Vertical, width: width);
+                settings.Placement = placement;
+                foreach (var item in Build(settings, height: placement == StripPlacement.Vertical ? 1000 : 48).Items)
+                {
+                    var graph = item.Graph!.Value;
+                    Assert.True(Of(item, TextRole.Label).X + Of(item, TextRole.Label).Width < graph.X);
+                    Assert.All(item.Texts.Where(t => t.Role != TextRole.Label), t => Assert.True(graph.X + graph.Width < t.X));
+                }
+            }
+    }
+
+    /// <summary>The numbers of one item are as close to the name of the next one as to their own graph.</summary>
+    [Theory]
+    [MemberData(nameof(Styles))]
+    public void Only_items_of_the_vertical_style_next_to_each_other_have_lines_between_them(StripStyle style)
+    {
+        foreach (double scale in (double[])[0.8, 1, 1.5, 2])
+            foreach (var width in Widths)
+            {
+                var plan = Build(With(style, width: width), scale, (int)(48 * scale));
+                Assert.Equal(style == StripStyle.Vertical ? 3 : 0, plan.Lines.Length);
+                foreach (var (index, line) in plan.Lines.Index())
+                {
+                    int before = plan.Items[index].X + plan.Items[index].Width, after = plan.Items[index + 1].X;
+                    Assert.True(line.Width >= 1 && line.X - before >= 2 && after - line.X - line.Width >= 2, $"{before} {line} {after}");
+                    Assert.InRange(line.X - before - (after - line.X - line.Width), -1, 1); // in the middle
+                    Assert.Equal((plan.Items[0].Graph!.Value.Y, plan.Items[0].Graph!.Value.Height), (line.Y, line.Height));
+                }
+                Assert.Empty(Stack(With(style, width: width), scale).Lines);
+            }
+        Assert.Empty(Build(Hide(With(style), "gpu", "ram", Added)).Lines);
+    }
+
+    /// <summary>Items below each other have no common rows, so an empty one would only make a hole.</summary>
+    [Fact]
+    public void In_a_stack_of_numbers_a_single_one_is_right_below_its_name()
+    {
+        var items = Stack(With(StripStyle.Columns)).Items;
+        int Distance(StripItem item, TextRole role) => Of(item, role).Y - Of(item, TextRole.Label).Y;
+        Assert.Equal(Distance(items[0], TextRole.Percent), Distance(items[2], TextRole.Percent));
+        Assert.Equal(Distance(items[0], TextRole.Percent), Distance(items[3], TextRole.Temperature));
+        Assert.Equal(Of(items[0], TextRole.Percent).Height, Of(items[3], TextRole.Temperature).Height);
+        Assert.Single(items.Zip(items.Skip(1), (item, next) => Rows(next).Top - Rows(item).Bottom).Distinct());
     }
 
     [Theory]
@@ -277,7 +409,7 @@ public class StripLayoutTests
         {
             // RAM has no temperature here and the last item has no load.
             var items = Stack(With(style, name: "WWWWWWWWWWWW", width: width)).Items;
-            TextBox Of(StripItem item, TextRole role) => item.Texts.Single(t => t.Role == role);
+
             Assert.Single(items.Take(3).Select(item => (Of(item, TextRole.Percent).X, Of(item, TextRole.Percent).Width)).Distinct());
             Assert.Single(items.Take(2).Select(item => (Of(item, TextRole.Temperature).X, Of(item, TextRole.Temperature).Width)).Distinct());
             Assert.Single(items.Select(item => Of(item, TextRole.Label).X).Distinct());

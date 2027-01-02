@@ -13,6 +13,8 @@ internal sealed unsafe class StripRenderer : IDisposable
     private const double CornerRadius = 8;
     /// <summary>The thin line around a floating strip. Without it a dark strip would be lost over a dark window.</summary>
     private const uint BorderOpacity = 28;
+    /// <summary>The lines between items. They must be seen on any taskbar, but less than the numbers.</summary>
+    private const uint LineOpacity = 70;
     /// <summary>Nearly invisible, but enough for Windows to send mouse clicks to the strip.</summary>
     private const uint ClickablePixel = 0x01000000;
     /// <summary>Height of capital letters and digits in Segoe UI relative to the font size.</summary>
@@ -108,6 +110,7 @@ internal sealed unsafe class StripRenderer : IDisposable
                     _ => textColor,
                 });
         }
+        foreach (var line in plan.Lines) Fill(line.X, line.Y, line.Width, line.Height, textColor, LineOpacity);
         if (plan.Items.Length == 0) DrawDot(textColor);
         if (news) DrawNews(StripColors.News(lightTheme), floating ? _scale : 0);
         _canvas.AsSpan().CopyTo(new Span<uint>(_pixels, _canvas.Length));
