@@ -4,6 +4,8 @@ using CrgMonitor;
 /// <summary>Uses the menu and the name window like a person does.</summary>
 public partial class OnScreenTests
 {
+    private const uint GetFont = 0x31;
+    private const int ButtonEdge = 5;
     private const string MenuClass = "#32768", DialogClass = "#32770";
     private const uint KeyDown = 0x100, GetMenu = 0x1E1, Highlighted = 0x80;
     private const int Enter = 0x0D, Escape = 0x1B, Up = 0x26, Down = 0x28, LeftButton = 1, OkId = 1, CancelId = 2, EditId = 100, MessageTextId = 0xFFFF;
@@ -241,6 +243,43 @@ public partial class OnScreenTests
         RunningStrip.WaitUntil(() => strip.Find(DialogClass) == 0);
     }
 
+    /// <summary>The browser is not opened here, that would leave a window on the screen.</summary>
+    [ServerFact]
+    public void The_report_offers_to_tell_about_a_problem_in_every_language()
+    {
+        foreach (var language in Enum.GetValues<Language>())
+        {
+            var texts = MenuTexts.For(language);
+            int told = 0;
+            var thread = new Thread(() => ReportDialog.Show(0, texts, "The report", () => told++));
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            nint window = 0;
+            RunningStrip.WaitUntil(() => (window = FindWindowExW(0, 0, DialogClass, texts.PcDetails)) != 0 && Native.IsWindowVisible(window));
+            foreach (var (id, text) in ((int, string)[])[(ReportDialog.ProblemId, texts.ReportProblem), (ReportDialog.CopyId, texts.Copy), (ReportDialog.CloseId, texts.Close)])
+            {
+                nint button = Native.GetDlgItem(window, id);
+                Assert.True(Native.GetWindowRect(button, out var place));
+                int needed = TextWidth(text, font: SendMessageW(button, GetFont, 0, 0)) + 2 * ButtonEdge;
+                Assert.True(needed <= place.Width, $"{language}: \"{text}\" needs {needed} pixels and has {place.Width}");
+            }
+            Native.PostMessageW(window, Native.WM_COMMAND, ReportDialog.ProblemId, 0);
+            RunningStrip.WaitUntil(() => Volatile.Read(ref told) == 1);
+            Assert.True(Native.IsWindowVisible(window)); // the text can still be copied
+            Native.PostMessageW(window, Native.WM_COMMAND, ReportDialog.CloseId, 0);
+            Assert.True(thread.Join(5000));
+        }
+    }
+
+    private static int TextWidth(string text, nint font)
+    {
+        nint dc = Native.CreateCompatibleDC(0), original = Native.SelectObject(dc, font);
+        Native.GetTextExtentPoint32W(dc, text, text.Length, out var size);
+        Native.SelectObject(dc, original);
+        Native.DeleteDC(dc);
+        return size.Width;
+    }
+
     /// <summary>A visible window like a message box that belongs to another window.</summary>
     private static nint OwnedDialog(nint owner)
     {
@@ -397,4 +436,6 @@ public partial class OnScreenTests
     private static partial nint GetClipboardData(uint format);
     [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)]
     private static partial nint FindWindowExW(nint parent, nint after, string className, string? title);
+    [LibraryImport("user32")]
+    private static partial nint SendMessageW(nint window, uint message, nint wParam, nint lParam);
 }

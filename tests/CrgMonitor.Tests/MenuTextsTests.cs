@@ -29,6 +29,8 @@ public class MenuTextsTests
         AllDifferent([t.Show, t.Number, t.Graph, t.NumberAndGraph, t.MoveLeft, t.MoveRight, t.MoveUp, t.MoveDown, t.Rename, t.Remove, t.RedFrom]);
         AllDifferent([t.Temperatures, t.AddTemperature, t.Placement, t.Look, t.GraphType, t.Width, t.Colors, t.Refresh, t.Autostart, t.LanguageMenu, t.CheckForUpdates, t.CheckNow, t.UpdateTo, t.Support, t.Exit]);
         AllDifferent([t.UpToDate, t.UpdateFound, t.CheckFailed, t.UpdateFailed]);
+        AllDifferent([t.PcDetails, t.ReportProblem, t.Copy, t.Close]);
+        Assert.Contains("GitHub", t.ReportProblem);
         Assert.Contains("{0}", t.UpdateTo);
         Assert.Contains("{0}", t.UpdateFound);
         Assert.All([t.CheckNow, t.UpToDate, t.CheckFailed], text => Assert.DoesNotContain("{", text));

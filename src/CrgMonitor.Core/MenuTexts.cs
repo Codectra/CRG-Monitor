@@ -23,7 +23,7 @@ public sealed record MenuTexts(
     string CheckNow, string UpToDate, string UpdateFound, string CheckFailed,
     string AlreadyRunning, string CannotSave,
     string AdminTemperatures, string DriverNeeded, string DriverFailed,
-    string Support, string PcDetails, string Copy, string Close, string CopyFailed)
+    string Support, string PcDetails, string ReportProblem, string Copy, string Close, string CopyFailed)
 {
     public static string OwnName(Language language) => language switch
     {
@@ -108,7 +108,7 @@ public sealed record MenuTexts(
             "Teploty procesora, pamäte a dosky potrebujú bezplatný ovládač PawnIO, ktorý v tomto počítači nie je. Zostane vo Windows, kým ho neodinštalujete.\n\nStiahnuť ho od jeho autora a nainštalovať?",
             "Ovládač PawnIO sa nepodarilo nainštalovať. Skúste to neskôr.",
             "Podporiť CRG Monitor",
-            "Údaje o počítači", "Kopírovať", "Zavrieť",
+            "Údaje o počítači", "Nahlásiť problém na GitHube", "Kopírovať", "Zavrieť",
             "Nič sa neskopírovalo, schránku práve používa iný program. Skúste to o chvíľu znova."),
         Language.Czech => new(
             "Zobrazit", "Číslo", "Graf", "Číslo i graf", "Posunout doleva", "Posunout doprava",
@@ -129,7 +129,7 @@ public sealed record MenuTexts(
             "Teploty procesoru, paměti a desky potřebují bezplatný ovladač PawnIO, který v tomto počítači není. Zůstane ve Windows, dokud ho neodinstalujete.\n\nStáhnout ho od jeho autora a nainstalovat?",
             "Ovladač PawnIO se nepodařilo nainstalovat. Zkuste to později.",
             "Podpořit CRG Monitor",
-            "Údaje o počítači", "Kopírovat", "Zavřít",
+            "Údaje o počítači", "Nahlásit problém na GitHubu", "Kopírovat", "Zavřít",
             "Nic se nezkopírovalo, schránku právě používá jiný program. Zkuste to za chvíli znovu."),
         Language.Polish => new(
             "Pokaż", "Liczba", "Wykres", "Liczba i wykres", "Przesuń w lewo", "Przesuń w prawo",
@@ -150,7 +150,7 @@ public sealed record MenuTexts(
             "Temperatury procesora, pamięci i płyty głównej wymagają bezpłatnego sterownika PawnIO, którego nie ma na tym komputerze. Pozostanie w systemie Windows, dopóki go nie odinstalujesz.\n\nPobrać go od autora i zainstalować?",
             "Nie udało się zainstalować sterownika PawnIO. Spróbuj później.",
             "Wesprzyj CRG Monitor",
-            "Informacje o komputerze", "Kopiuj", "Zamknij",
+            "Informacje o komputerze", "Zgłoś problem na GitHubie", "Kopiuj", "Zamknij",
             "Nic nie zostało skopiowane, schowek jest używany przez inny program. Spróbuj ponownie za chwilę."),
         Language.Hungarian => new(
             "Megjelenítés", "Szám", "Grafikon", "Szám és grafikon", "Mozgatás balra", "Mozgatás jobbra",
@@ -171,7 +171,7 @@ public sealed record MenuTexts(
             "A processzor, a memória és az alaplap hőmérsékletéhez az ingyenes PawnIO illesztőprogram szükséges, amely nincs telepítve ezen a számítógépen. A Windowsban marad, amíg el nem távolítja.\n\nLetölti a szerzőjétől, és telepíti?",
             "A PawnIO illesztőprogramot nem sikerült telepíteni. Próbálja meg később.",
             "CRG Monitor támogatása",
-            "A számítógép adatai", "Másolás", "Bezárás",
+            "A számítógép adatai", "Hiba bejelentése a GitHubon", "Másolás", "Bezárás",
             "Semmi sem lett kimásolva, a vágólapot egy másik program használja. Próbálja újra egy kis idő múlva."),
         Language.German => new(
             "Anzeigen", "Zahl", "Diagramm", "Zahl und Diagramm", "Nach links", "Nach rechts",
@@ -192,7 +192,7 @@ public sealed record MenuTexts(
             "Die Temperaturen von Prozessor, Arbeitsspeicher und Mainboard benötigen den kostenlosen Treiber PawnIO, der auf diesem Computer nicht installiert ist. Er bleibt in Windows, bis Sie ihn deinstallieren.\n\nVon seinem Autor herunterladen und installieren?",
             "Der Treiber PawnIO konnte nicht installiert werden. Versuchen Sie es später.",
             "CRG Monitor unterstützen",
-            "Infos zum PC", "Kopieren", "Schließen",
+            "Infos zum PC", "Problem auf GitHub melden", "Kopieren", "Schließen",
             "Es wurde nichts kopiert, ein anderes Programm verwendet gerade die Zwischenablage. Bitte versuchen Sie es gleich noch einmal."),
         Language.Ukrainian => new(
             "Показувати", "Число", "Графік", "Число й графік", "Перемістити ліворуч", "Перемістити праворуч",
@@ -213,7 +213,7 @@ public sealed record MenuTexts(
             "Для температури процесора, пам'яті та материнської плати потрібен безкоштовний драйвер PawnIO, якого немає на цьому комп'ютері. Він залишиться у Windows, доки ви його не видалите.\n\nЗавантажити його від автора та встановити?",
             "Не вдалося встановити драйвер PawnIO. Спробуйте пізніше.",
             "Підтримати CRG Monitor",
-            "Відомості про комп’ютер", "Копіювати", "Закрити",
+            "Відомості про комп’ютер", "Повідомити про проблему на GitHub", "Копіювати", "Закрити",
             "Нічого не скопійовано, буфер обміну зараз використовує інша програма. Спробуйте ще раз трохи згодом."),
         Language.Spanish => new(
             "Mostrar", "Número", "Gráfico", "Número y gráfico", "Mover a la izquierda", "Mover a la derecha",
@@ -234,7 +234,7 @@ public sealed record MenuTexts(
             "Las temperaturas del procesador, la memoria y la placa base necesitan el controlador gratuito PawnIO, que no está instalado en este equipo. Permanecerá en Windows hasta que lo desinstale.\n\n¿Descargarlo de su autor e instalarlo?",
             "No se pudo instalar el controlador PawnIO. Inténtelo más tarde.",
             "Apoyar CRG Monitor",
-            "Datos del equipo", "Copiar", "Cerrar",
+            "Datos del equipo", "Informar de un problema en GitHub", "Copiar", "Cerrar",
             "No se copió nada, otro programa está usando el portapapeles. Inténtelo de nuevo en un momento."),
         Language.French => new(
             "Afficher", "Nombre", "Graphique", "Nombre et graphique", "Déplacer à gauche", "Déplacer à droite",
@@ -255,7 +255,7 @@ public sealed record MenuTexts(
             "Les températures du processeur, de la mémoire et de la carte mère nécessitent le pilote gratuit PawnIO, qui n'est pas installé sur cet ordinateur. Il restera dans Windows jusqu'à ce que vous le désinstalliez.\n\nLe télécharger auprès de son auteur et l'installer ?",
             "Impossible d'installer le pilote PawnIO. Réessayez plus tard.",
             "Soutenir CRG Monitor",
-            "Informations sur le PC", "Copier", "Fermer",
+            "Informations sur le PC", "Signaler un problème sur GitHub", "Copier", "Fermer",
             "Rien n'a été copié, un autre programme utilise le presse-papiers. Réessayez dans un instant."),
         Language.Italian => new(
             "Mostra", "Numero", "Grafico", "Numero e grafico", "Sposta a sinistra", "Sposta a destra",
@@ -276,7 +276,7 @@ public sealed record MenuTexts(
             "Le temperature di processore, memoria e scheda madre richiedono il driver gratuito PawnIO, che non è installato in questo computer. Resterà in Windows finché non lo disinstalli.\n\nScaricarlo dal suo autore e installarlo?",
             "Impossibile installare il driver PawnIO. Riprova più tardi.",
             "Sostieni CRG Monitor",
-            "Informazioni sul PC", "Copia", "Chiudi",
+            "Informazioni sul PC", "Segnala un problema su GitHub", "Copia", "Chiudi",
             "Non è stato copiato nulla, un altro programma sta usando gli appunti. Riprova tra un momento."),
         Language.Portuguese => new(
             "Mostrar", "Número", "Gráfico", "Número e gráfico", "Mover para a esquerda", "Mover para a direita",
@@ -297,7 +297,7 @@ public sealed record MenuTexts(
             "As temperaturas do processador, da memória e da placa-mãe precisam do driver gratuito PawnIO, que não está instalado neste computador. Ele permanecerá no Windows até que você o desinstale.\n\nBaixá-lo do autor e instalá-lo?",
             "Não foi possível instalar o driver PawnIO. Tente mais tarde.",
             "Apoiar o CRG Monitor",
-            "Dados do computador", "Copiar", "Fechar",
+            "Dados do computador", "Relatar um problema no GitHub", "Copiar", "Fechar",
             "Nada foi copiado, outro programa está usando a área de transferência. Tente novamente em instantes."),
         Language.Russian => new(
             "Показывать", "Число", "График", "Число и график", "Переместить влево", "Переместить вправо",
@@ -318,7 +318,7 @@ public sealed record MenuTexts(
             "Для температуры процессора, памяти и материнской платы нужен бесплатный драйвер PawnIO, которого нет на этом компьютере. Он останется в Windows, пока вы его не удалите.\n\nСкачать его у автора и установить?",
             "Не удалось установить драйвер PawnIO. Попробуйте позже.",
             "Поддержать CRG Monitor",
-            "Сведения о компьютере", "Копировать", "Закрыть",
+            "Сведения о компьютере", "Сообщить о проблеме на GitHub", "Копировать", "Закрыть",
             "Ничего не скопировано, буфер обмена сейчас занят другой программой. Повторите попытку чуть позже."),
         Language.Chinese => new(
             "显示", "数字", "图表", "数字和图表", "向左移动", "向右移动",
@@ -339,7 +339,7 @@ public sealed record MenuTexts(
             "读取处理器、内存和主板的温度需要免费的 PawnIO 驱动程序，而此电脑尚未安装。它会一直保留在 Windows 中，直到您将其卸载。\n\n要从其作者处下载并安装吗？",
             "无法安装 PawnIO 驱动程序。请稍后再试。",
             "支持 CRG Monitor",
-            "电脑信息", "复制", "关闭",
+            "电脑信息", "在 GitHub 上报告问题", "复制", "关闭",
             "未复制任何内容，另一个程序正在使用剪贴板。请稍后重试。"),
         Language.Japanese => new(
             "表示", "数値", "グラフ", "数値とグラフ", "左へ移動", "右へ移動",
@@ -360,7 +360,7 @@ public sealed record MenuTexts(
             "CPU、メモリ、マザーボードの温度を表示するには、無料の PawnIO ドライバーが必要ですが、このコンピューターにはインストールされていません。アンインストールするまで Windows に残ります。\n\n作者のサイトからダウンロードしてインストールしますか？",
             "PawnIO ドライバーをインストールできませんでした。しばらくしてからもう一度お試しください。",
             "CRG Monitor を応援する",
-            "PC の情報", "コピー", "閉じる",
+            "PC の情報", "GitHub で問題を報告する", "コピー", "閉じる",
             "何もコピーされませんでした。別のプログラムがクリップボードを使用しています。少し待ってからもう一度お試しください。"),
         _ => new(
             "Show", "Number", "Graph", "Number and graph", "Move left", "Move right",
@@ -381,7 +381,7 @@ public sealed record MenuTexts(
             "The temperatures of the CPU, memory and motherboard need the free PawnIO driver, which is not installed on this computer. It stays in Windows until you uninstall it.\n\nDownload it from its author and install it?",
             "The PawnIO driver could not be installed. Try again later.",
             "Support CRG Monitor",
-            "About this PC", "Copy", "Close",
+            "About this PC", "Report a problem on GitHub", "Copy", "Close",
             "Nothing was copied, another program is using the clipboard. Please try again in a moment."),
     };
 }

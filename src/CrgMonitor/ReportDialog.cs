@@ -4,19 +4,22 @@ using static CrgMonitor.DialogTemplate;
 
 namespace CrgMonitor;
 
-/// <summary>A window with the report about the computer and a button that copies it, so that it can be sent to the author.</summary>
+/// <summary>A window with the report about the computer. One button opens a page where it can be sent to the author, another one copies it.</summary>
 internal static unsafe class ReportDialog
 {
     /// <summary>Close has the number of Cancel, so that Esc and the cross close the window too.</summary>
-    public const int CopyId = 3, CloseId = 2, TextId = 100;
+    public const int CopyId = 3, CloseId = 2, ProblemId = 4, TextId = 100;
     private const uint MultiLine = 0x4, AutoVerticalScroll = 0x40, ReadOnly = 0x800, VerticalScroll = 0x200000;
     private const uint StandardClasses = 0x4000;
 
     private static string s_report = "";
     private static MenuTexts s_texts = MenuTexts.For(Language.English);
+    private static Action s_tell = () => { };
 
-    public static void Show(nint owner, MenuTexts texts, string report)
+    /// <param name="tell">Opens the page where the person can write to the author.</param>
+    public static void Show(nint owner, MenuTexts texts, string report, Action tell)
     {
+        s_tell = tell;
         s_report = report;
         s_texts = texts;
         Native.InitCommonControlsEx(new(sizeof(InitCommonControls), StandardClasses));
@@ -72,6 +75,9 @@ internal static unsafe class ReportDialog
                     // Otherwise the person would paste what was in the clipboard before, maybe something private.
                     if (!Copy(dialog, s_report)) Native.MessageBoxW(dialog, s_texts.CopyFailed, s_texts.PcDetails, Native.MB_ICONWARNING);
                     return 1;
+                case Native.WM_COMMAND when (wParam & 0xFFFF) == ProblemId:
+                    s_tell();
+                    return 1;
                 case Native.WM_COMMAND when (wParam & 0xFFFF) == CloseId:
                     Native.EndDialog(dialog, 0);
                     return 1;
@@ -83,10 +89,11 @@ internal static unsafe class ReportDialog
 
     private static byte[] BuildTemplate(MenuTexts texts)
     {
-        const short width = 260, height = 170, margin = 7, button = 50, buttonHeight = 14;
+        const short width = 260, height = 170, margin = 7, button = 50, wideButton = 130, buttonHeight = 14;
         const int buttonTop = height - margin - buttonHeight;
-        var template = new DialogTemplate(Popup | Caption | SystemMenu | ModalFrame | SetFont | AtMouse, 3, width, height, texts.PcDetails);
+        var template = new DialogTemplate(Popup | Caption | SystemMenu | ModalFrame | SetFont | AtMouse, 4, width, height, texts.PcDetails);
         template.Control(EditClass, TabStop | Border | MultiLine | AutoVerticalScroll | ReadOnly | VerticalScroll, TextId, margin, margin, width - 2 * margin, buttonTop - 2 * margin, "");
+        template.Control(ButtonClass, TabStop, ProblemId, margin, buttonTop, wideButton, buttonHeight, texts.ReportProblem);
         template.Control(ButtonClass, TabStop | DefaultButton, CopyId, width - margin - 2 * button - 4, buttonTop, button, buttonHeight, texts.Copy);
         template.Control(ButtonClass, TabStop, CloseId, width - margin - button, buttonTop, button, buttonHeight, texts.Close);
         return template.ToArray();

@@ -18,6 +18,8 @@ public sealed record PcFacts(
 public static class PcReport
 {
     private const string Dash = " – ";
+    /// <summary>Windows does not open an address longer than about 2080 letters.</summary>
+    private const int LongestAddress = 2000;
 
     public static string Build(PcFacts facts)
     {
@@ -45,6 +47,23 @@ public static class PcReport
         string service = facts.ServiceInstalled ? facts.ServicePublishes ? "running" : "stopped" : facts.ServicePublishes ? "not installed, the portable version reads by itself" : "not installed";
         lines.Add($"Service: {service}, " + (facts.PawnIoVersion is { } version ? "PawnIO " + version : "PawnIO not installed"));
         return string.Join("\r\n", lines);
+    }
+
+    /// <summary>
+    /// The page with a new issue on GitHub that is already filled in. Nothing is sent before the person reads it there and confirms it.
+    /// A very long report loses its last lines, so that Windows opens the address.
+    /// </summary>
+    public static string IssueAddress(PcFacts facts)
+    {
+        string title = "Problem on " + (Join(facts.Machine.Maker, facts.Machine.Model) ?? Join(facts.Machine.BoardMaker, facts.Machine.BoardModel) ?? facts.Cpu ?? "my computer");
+        string[] report = Build(facts).Split("\r\n");
+        string address = Address(report);
+        for (int kept = report.Length - 1; address.Length > LongestAddress && kept > 0; kept--) address = Address([.. report.Take(kept), "…"]);
+        return address;
+
+        string Address(string[] lines) => "https://github.com/Codectra/CRG-Monitor/issues/new?title=" + Escape(title) + "&body=" + Escape(
+            "**What does not work?**\n\n<!-- Write it here, in any language. A picture helps too. -->\n\n\n**About this PC**\n\n```\n" + string.Join("\n", lines) + "\n```\n");
+        static string Escape(string text) => Uri.EscapeDataString(text).Replace("%20", "+");
     }
 
     /// <summary>The usual name of a chip on the motherboard, null when it is not known here.</summary>
