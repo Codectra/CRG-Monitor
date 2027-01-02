@@ -18,8 +18,7 @@ internal sealed unsafe class StripWindow
     private const int PlacementIntervalMs = 500, HistoryLength = 240;
     /// <summary>How long a new strip waits to learn where the buttons are, so that it does not jump right after it appears.</summary>
     private const int FirstButtonsMs = 500;
-    /// <summary>How long Explorer can take to show its taskbar. Without one for longer the strip floats, because another program replaces the taskbar.</summary>
-    private const int NoTaskbarMs = 3000;
+
     // In wParam of SHELLHOOK.
     private const int WindowCreated = 1, WindowDestroyed = 2;
     /// <summary>How far the mouse has to move before the strip does, at 100 % scaling. A hand shakes a bit during a click.</summary>
@@ -55,8 +54,7 @@ internal sealed unsafe class StripWindow
     private bool _visible, _lightTheme, _asking, _dragged;
     /// <summary>The look that is highlighted in the open menu, so the strip shows it although nobody has chosen it yet. Zero when there is none.</summary>
     private int _tried;
-    /// <summary>Since when there has been no taskbar to see. Null when it is there.</summary>
-    private long? _noTaskbarSince;
+    private readonly TaskbarPresence _presence = new();
     /// <summary>When a strip on the taskbar appears also without knowing its buttons.</summary>
     private long _showAt = Environment.TickCount64 + FirstButtonsMs;
 
@@ -229,13 +227,17 @@ internal sealed unsafe class StripWindow
         bool found = tray != 0 && Native.GetWindowRect(taskbar, out bar) && Native.GetWindowRect(tray, out area);
         // A taskbar that hides itself only moves, so Windows still calls it visible.
         bool shown = found && bar.Width > 0 && bar.Height > 0 && Native.IsWindowVisible(taskbar);
-        _noTaskbarSince = shown ? null : _noTaskbarSince ?? Environment.TickCount64;
+        _presence.Update(shown, Environment.TickCount64);
         var placement = _settings.Placement;
-        // The menu opens only from the strip, so without any nobody could even choose another place.
-        if (placement.IsOnTaskbar() && _noTaskbarSince is { } since && Environment.TickCount64 - since >= NoTaskbarMs) placement = StripPlacement.Horizontal;
+        // Another program replaces the taskbar. The menu opens only from the strip, so without any nobody could even choose another place.
+        if (placement.IsOnTaskbar() && _presence.IsGone)
+        {
+            placement = StripPlacement.Horizontal;
+            _showAt = Environment.TickCount64 + FirstButtonsMs; // back on the taskbar
+        }
         if (!placement.IsOnTaskbar())
         {
-            _taskbarReader.IsWanted = false;
+            _taskbarReader.IsWanted = shown && _settings.Placement.IsOnTaskbar(); // it is just coming back
             var screens = _screens();
             if (screens.Count == 0) return;
             var screen = Screens.Find(screens, _settings.Spot.Screen);
@@ -251,7 +253,7 @@ internal sealed unsafe class StripWindow
         }
         bool visible = shown && !IsFullscreenAppActive(taskbar);
         _taskbarReader.IsWanted = visible;
-        if (_strip == 0 && _taskbarReader.Latest?.AreOn(bar) != true && Environment.TickCount64 < _showAt) return;
+        if ((_strip == 0 || _owner == 0) && _taskbarReader.Latest?.AreOn(bar) != true && Environment.TickCount64 < _showAt) return;
         if (_place.Space != bar || _place.Tray != area) _taskbarReader.LookAgain();
         if (!PrepareStrip(taskbar)) return;
         PutStrip(new(placement, bar, Native.GetDpiForWindow(taskbar), area, _taskbarReader.Latest), visible);

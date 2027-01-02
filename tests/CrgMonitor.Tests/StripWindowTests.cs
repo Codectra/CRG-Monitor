@@ -52,7 +52,7 @@ public class StripWindowTests
         using var taskbar = new FakeTaskbar();
         if (missing) taskbar.Destroy();
         else taskbar.Show(false);
-        var settings = new AppSettings();
+        var settings = new AppSettings { DiskOffered = true };
         using var strip = new RunningStrip(settings);
         strip.Look();
         Assert.False(strip.IsVisible); // Explorer may only be starting.
@@ -75,6 +75,20 @@ public class StripWindowTests
         else taskbar.Show(true);
         RunningStrip.WaitUntil(() => IsNextToTheTray(strip, taskbar));
         Assert.Equal(StripPlacement.TaskbarEnd, settings.Placement);
+        AssertNoErrors();
+    }
+
+    /// <summary>It is by the clock while the buttons are not known, so without waiting for them it would jump.</summary>
+    [Fact]
+    public void Back_on_the_taskbar_the_strip_is_at_its_place_right_away()
+    {
+        using var taskbar = new FakeTaskbar();
+        taskbar.Show(false);
+        using var strip = new RunningStrip(new() { Placement = StripPlacement.TaskbarStart, DiskOffered = true });
+        RunningStrip.WaitUntil(() => strip.IsVisible);
+        taskbar.Show(true);
+        RunningStrip.WaitUntil(() => strip.Place.Top == taskbar.TrayCorner.Y);
+        Assert.Equal(taskbar.At(FakeTaskbar.StartLength).X, strip.Place.Left);
         AssertNoErrors();
     }
 
@@ -462,12 +476,14 @@ public class StripWindowTests
         Directory.CreateDirectory(TestSetup.Folder);
         File.Delete(TestSetup.Settings);
         var settings = new AppSettings { Placement = StripPlacement.Horizontal, DiskOffered = true };
+        using var taskbar = new FakeTaskbar();
         using var strip = new RunningStrip(settings);
         RunningStrip.WaitUntil(() => strip.IsVisible);
         var hand = Middle(strip.Place);
         strip.Press(hand);
         strip.MoveTo(Beside(hand, -700, -300));
-        settings.Placement = StripPlacement.TaskbarEnd; // and there is no taskbar
+        taskbar.Destroy(); // only now, because after a while without a taskbar the strip floats anyway
+        settings.Placement = StripPlacement.TaskbarEnd;
         strip.Look();
         Assert.Equal(0, strip.Window);
         Assert.NotEqual(FloatingSpot.Default, settings.Spot);
