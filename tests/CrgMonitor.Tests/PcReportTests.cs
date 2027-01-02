@@ -38,52 +38,15 @@ public class PcReportTests
             PcReport.Build(Desktop()));
     }
 
-    /// <summary>What GitHub reads from the address and puts into the new issue.</summary>
-    private static (string Title, string Body) Issue(PcFacts facts)
-    {
-        string address = PcReport.IssueAddress(facts);
-        const string page = "https://github.com/Codectra/CRG-Monitor/issues/new?";
-        Assert.StartsWith(page, address);
-        Assert.InRange(address.Length, page.Length, 2000); // Windows does not open a longer one
-        Assert.All(address, letter => Assert.InRange(letter, '!', '~'));
-        var parts = address[page.Length..].Split('&').Select(part => part.Split('=')).ToDictionary(part => part[0], part => Uri.UnescapeDataString(part[1].Replace('+', ' ')));
-        Assert.Equal(["title", "body"], parts.Keys);
-        return (parts["title"], parts["body"]);
-    }
-
-    [Fact]
-    public void An_issue_is_filled_in_with_the_report()
-    {
-        var (title, body) = Issue(Desktop());
-
-        Assert.Equal("Problem on ASRock X870 Steel Legend WiFi", title);
-        Assert.StartsWith("**What does not work?**\n", body);
-        Assert.EndsWith("```\n" + PcReport.Build(Desktop()).ReplaceLineEndings("\n") + "\n```\n", body);
-    }
-
     [Fact]
     public void The_title_of_an_issue_names_what_is_known_about_the_computer()
     {
-        var machine = Desktop().Machine with { Maker = "Micro-Star", Model = "GE72 & Co. #1 + 50%=?" };
-        Assert.Equal("Problem on Micro-Star GE72 & Co. #1 + 50%=?", Issue(Desktop() with { Machine = machine }).Title);
+        Assert.Equal("Problem on ASRock X870 Steel Legend WiFi", PcReport.IssueTitle(Desktop()));
+        var machine = Desktop().Machine with { Maker = "Micro-Star", Model = "GE72 2QF" };
+        Assert.Equal("Problem on Micro-Star GE72 2QF", PcReport.IssueTitle(Desktop() with { Machine = machine }));
         machine = new(null, null, null, null, null, []);
-        Assert.Equal("Problem on AMD Ryzen 7 9800X3D 8-Core Processor", Issue(Desktop() with { Machine = machine }).Title);
-        Assert.Equal("Problem on my computer", Issue(Desktop() with { Machine = machine, Cpu = null }).Title);
-    }
-
-    [Fact]
-    public void A_report_too_long_for_an_address_loses_its_last_lines()
-    {
-        var disks = Enumerable.Range(1, 60).Select(number => new SensorReading(SensorId.Disk($"Диск {number}"), 40));
-        var facts = Desktop() with { Sensors = [.. Desktop().Sensors, .. disks] };
-
-        string body = Issue(facts).Body;
-
-        string[] lines = body.Split('\n'), all = Lines(facts);
-        int first = Array.IndexOf(lines, all[0]), kept = Array.IndexOf(lines, "…") - first;
-        Assert.InRange(kept, 8, all.Length - 1);
-        Assert.Equal(all.Take(kept), lines.Skip(first).Take(kept));
-        Assert.EndsWith("\n…\n```\n", body);
+        Assert.Equal("Problem on AMD Ryzen 7 9800X3D 8-Core Processor", PcReport.IssueTitle(Desktop() with { Machine = machine }));
+        Assert.Equal("Problem on my computer", PcReport.IssueTitle(Desktop() with { Machine = machine, Cpu = null }));
     }
 
     [Fact]
