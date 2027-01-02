@@ -13,6 +13,11 @@ public enum MetricKind { Cpu, Gpu, Ram }
 /// <param name="Color">Which accent of the color theme an added temperature has.</param>
 public sealed record StripEntry(string Id, bool Visible = true, DisplayMode Mode = DisplayMode.Both, int Limit = 0, int Color = 0, string Name = "")
 {
+    /// <summary>A look of its own. Null means the same one as the whole strip has.</summary>
+    public StripStyle? Style { get; init; }
+    public GraphStyle? Graph { get; init; }
+    public StripWidth? Width { get; init; }
+
     public const int MaxNameLength = 12;
 
     public static readonly int[] LimitChoices = [50, 55, 60, 70, 80, 90, 100];

@@ -67,11 +67,15 @@ public class MenuCommandTests
 
     /// <summary>These can be tried on the strip without choosing them, so they must not change anything else.</summary>
     [Fact]
-    public void Only_looks_graphs_widths_and_colors_are_the_appearance()
+    public void Only_looks_graphs_widths_colors_and_contents_are_the_appearance()
     {
+        int[] OfItem(int index) => [
+            .. Enumerable.Range(MenuCommand.Mode, Enum.GetValues<DisplayMode>().Length), .. Enumerable.Range(MenuCommand.OwnStyle, 1 + Enum.GetValues<StripStyle>().Length),
+            .. Enumerable.Range(MenuCommand.OwnGraph, 1 + Enum.GetValues<GraphStyle>().Length), .. Enumerable.Range(MenuCommand.OwnWidth, 1 + Enum.GetValues<StripWidth>().Length)];
         int[] expected = [
             .. Enumerable.Range(MenuCommand.Style, Enum.GetValues<StripStyle>().Length), .. Enumerable.Range(MenuCommand.Theme, Enum.GetValues<ColorTheme>().Length),
-            .. Enumerable.Range(MenuCommand.Graph, Enum.GetValues<GraphStyle>().Length), .. Enumerable.Range(MenuCommand.Width, Enum.GetValues<StripWidth>().Length)];
+            .. Enumerable.Range(MenuCommand.Graph, Enum.GetValues<GraphStyle>().Length), .. Enumerable.Range(MenuCommand.Width, Enum.GetValues<StripWidth>().Length),
+            .. Enumerable.Range(0, 4).SelectMany(index => OfItem(index).Select(action => MenuCommand.Entry(index, action)))];
         var settings = WithDisk();
         Assert.Equal(expected, Enumerable.Range(0, MenuCommand.Entry(5, 0)).Where(MenuCommand.IsAppearance).Where(command => Apply(settings, command)));
     }
@@ -116,6 +120,30 @@ public class MenuCommandTests
             Assert.True(Apply(settings, MenuCommand.Entry(2, MenuCommand.Mode + (int)mode)));
             Assert.Equal(mode, settings.Entries[2].Mode);
         }
+    }
+
+    [Fact]
+    public void An_item_can_have_a_look_of_its_own_and_go_back_to_the_common_one()
+    {
+        var settings = WithDisk();
+        string before = settings.Serialize();
+        StripEntry Disk() => settings.Find("disk:A")!;
+        void Check<T>(int first, Func<T?> chosen) where T : struct, Enum
+        {
+            foreach (var (index, value) in Enum.GetValues<T>().Index())
+            {
+                Assert.True(Apply(settings, MenuCommand.Entry(3, first + 1 + index), out string? outdated));
+                Assert.Equal(value, chosen());
+                Assert.Null(outdated); // the graph goes on with its values
+            }
+            Assert.False(Apply(settings, MenuCommand.Entry(3, first + 1 + Enum.GetValues<T>().Length)));
+            Assert.True(Apply(settings, MenuCommand.Entry(3, first)));
+            Assert.Null(chosen());
+            Assert.Equal(before, settings.Serialize());
+        }
+        Check(MenuCommand.OwnStyle, () => Disk().Style);
+        Check(MenuCommand.OwnGraph, () => Disk().Graph);
+        Check(MenuCommand.OwnWidth, () => Disk().Width);
     }
 
     [Fact]

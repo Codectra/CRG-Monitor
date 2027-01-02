@@ -12,14 +12,20 @@ public static class MenuCommand
     public const int Refresh = 10, Style = 20, Theme = 30, Graph = 40, Width = 50, Language = 60, Placement = 100, Add = 500;
     /// <summary>What can be done with an item of the strip, for use with <see cref="Entry"/>.</summary>
     public const int Show = 0, Mode = 1, Left = 4, Right = 5, Rename = 6, Remove = 7, Limit = 10;
+    /// <summary>The look that only this item has. The first number of each group gives it back the look of the whole strip.</summary>
+    public const int OwnStyle = 20, OwnGraph = 30, OwnWidth = 40;
 
     private const int FirstEntry = 1000, PerEntry = 50;
 
     /// <param name="index">Place of the item on the strip.</param>
     public static int Entry(int index, int action) => FirstEntry + index * PerEntry + action;
 
+    /// <summary>The place of the item and what to do with it. Null for a command that belongs to no item.</summary>
+    public static (int Index, int Action)? OfEntry(int command) => command >= FirstEntry ? Math.DivRem(command - FirstEntry, PerEntry) : null;
+
     /// <summary>Choices that only change how the strip looks. The strip shows them as soon as they are highlighted.</summary>
-    public static bool IsAppearance(int command) => command is >= Style and < Language;
+    public static bool IsAppearance(int command) =>
+        OfEntry(command) is { } entry ? entry.Action is >= Mode and < Left or >= OwnStyle : command is >= Style and < Language;
 
     /// <summary>Changes the settings. False when there is nothing to save.</summary>
     /// <param name="sensors">The sensors that the menu offered.</param>
@@ -40,7 +46,7 @@ public static class MenuCommand
                 settings.CheckForUpdates = !settings.CheckForUpdates;
                 return true;
             case >= FirstEntry:
-                var (index, action) = Math.DivRem(command - FirstEntry, PerEntry);
+                var (index, action) = OfEntry(command)!.Value;
                 return index < settings.Entries.Count && ApplyToEntry(settings, settings.Entries[index], action, askName, out outdated);
             case >= Add when command - Add < sensors.Count:
                 string sensor = sensors[command - Add].Id;
@@ -92,7 +98,16 @@ public static class MenuCommand
                 settings.Remove(entry.Id);
                 outdated = entry.Id;
                 return true;
-            case >= Limit when entry.Metric is null && action - Limit < StripEntry.LimitChoices.Length:
+            case >= OwnWidth when ChooseOwn<StripWidth>(action - OwnWidth, out var width):
+                settings.Update(entry with { Width = width });
+                return true;
+            case >= OwnGraph and < OwnWidth when ChooseOwn<GraphStyle>(action - OwnGraph, out var graph):
+                settings.Update(entry with { Graph = graph });
+                return true;
+            case >= OwnStyle and < OwnGraph when ChooseOwn<StripStyle>(action - OwnStyle, out var style):
+                settings.Update(entry with { Style = style });
+                return true;
+            case >= Limit and < OwnStyle when entry.Metric is null && action - Limit < StripEntry.LimitChoices.Length:
                 settings.Update(entry with { Limit = StripEntry.LimitChoices[action - Limit] });
                 outdated = entry.Id; // The old values were drawn for another limit.
                 return true;
@@ -102,6 +117,14 @@ public static class MenuCommand
             default:
                 return false;
         }
+    }
+
+    /// <summary>The first choice means the same as the whole strip, which is null.</summary>
+    private static bool ChooseOwn<T>(int index, out T? choice) where T : struct, Enum
+    {
+        bool known = Choose<T>(Math.Max(0, index - 1), out var own);
+        choice = index == 0 ? null : own;
+        return known;
     }
 
     private static bool Choose<T>(int index, out T choice) where T : struct, Enum

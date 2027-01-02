@@ -103,6 +103,7 @@ public sealed class AppSettings
             switch (line[..separator].Trim())
             {
                 case "item": settings.ReadEntry(value); break;
+                case "itemlook": settings.ReadLook(value); break;
                 case "style": settings.Style = ParseName(value, settings.Style, Name); break;
                 case "language": settings.Language = ParseName(value, settings.Language, Name); break;
                 case "colors": settings.Theme = ParseName(value, settings.Theme, Name); break;
@@ -219,11 +220,13 @@ public sealed class AppSettings
     private static ScreenEdge? ParseEdge(string edge, string distance, string near, string far) =>
         (edge == near || edge == far) && ParseNumber(distance) is >= 0 and <= ScreenEdge.MaxDistance and var number ? new(edge == far, number) : null;
 
-    private static T ParseName<T>(string value, T fallback, Func<T, string> name) where T : struct, Enum
+    private static T ParseName<T>(string value, T fallback, Func<T, string> name) where T : struct, Enum => ParseName(value, name) ?? fallback;
+
+    private static T? ParseName<T>(string? value, Func<T, string> name) where T : struct, Enum
     {
         foreach (var choice in Enum.GetValues<T>())
             if (name(choice) == value) return choice;
-        return fallback;
+        return null;
     }
 
     private static string Format(bool value) => value ? "on" : "off";
@@ -239,6 +242,9 @@ public sealed class AppSettings
         };
         string line = $"item={entry.Id};{Format(entry.Visible)};{mode}";
         if (entry.Metric is null) line += $";{ValueText.Number(entry.Limit)};{ValueText.Number(entry.Color)};{entry.Name}";
+        // In a line of its own, because older versions take everything that follows the color for the name.
+        if (entry.Style is not null || entry.Graph is not null || entry.Width is not null)
+            line += $"\nitemlook={entry.Id};{(entry.Style is { } style ? Name(style) : "")};{(entry.Graph is { } graph ? Name(graph) : "")};{(entry.Width is { } width ? Name(width) : "")}";
         return line + "\n";
     }
 
@@ -248,6 +254,19 @@ public sealed class AppSettings
         "off" => false,
         _ => fallback,
     };
+
+    /// <summary>The line follows the one with the item. What is empty or unknown is the same as on the whole strip.</summary>
+    private void ReadLook(string value)
+    {
+        var parts = value.Split(';');
+        if (Find(parts[0]) is not { } entry) return;
+        Update(entry with
+        {
+            Style = ParseName<StripStyle>(parts.ElementAtOrDefault(1), Name),
+            Graph = ParseName<GraphStyle>(parts.ElementAtOrDefault(2), Name),
+            Width = ParseName<StripWidth>(parts.ElementAtOrDefault(3), Name),
+        });
+    }
 
     private void ReadEntry(string value)
     {
