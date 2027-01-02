@@ -132,6 +132,18 @@ public partial class StripMenuTests
     }
 
     [Theory]
+    [InlineData(StripPlacement.Taskbar, "Move left", "Move right")]
+    [InlineData(StripPlacement.Horizontal, "Move left", "Move right")]
+    [InlineData(StripPlacement.Vertical, "Move up", "Move down")]
+    public void Items_move_in_the_direction_in_which_they_are_shown(StripPlacement placement, string back, string forward)
+    {
+        var rows = Read(new() { Placement = placement });
+        string Text(int action) => rows[1].Children.Single(row => row.Command == MenuCommand.Entry(1, action)).Text;
+        Assert.Equal((back, forward), (Text(MenuCommand.Left), Text(MenuCommand.Right)));
+        Assert.Equal((int)placement, rows.Single(row => row.Text == "Placement").Children.FindIndex(row => row.IsChecked));
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void Shows_whether_the_program_starts_with_windows(bool autostart) =>

@@ -15,6 +15,7 @@ internal static class StripMenu
         AddItem(menu, MenuCommand.Temperatures, texts.Temperatures, settings.ShowTemperatures);
         AddSensors(menu, settings, sensors, texts);
         AddSeparator(menu);
+        AddChoices<StripPlacement>(menu, texts.Placement, MenuCommand.Placement, texts.Name, settings.Placement);
         AddChoices<StripStyle>(menu, texts.Look, MenuCommand.Style, texts.Name, settings.Style);
         // Two looks have no graph, or only a thin bar.
         AddChoices<GraphStyle>(menu, texts.GraphType, MenuCommand.Graph, texts.Name, settings.Graph, enabled: settings.Style is not (StripStyle.Big or StripStyle.Columns));
@@ -49,7 +50,7 @@ internal static class StripMenu
         var texts = MenuTexts.For(settings.Language);
         var entry = settings.Entries[index];
         int Command(int action) => MenuCommand.Entry(index, action);
-        bool hasGraph = settings.Style != StripStyle.Columns;
+        bool hasGraph = settings.Style != StripStyle.Columns, stacked = settings.Placement == StripPlacement.Vertical;
         nint submenu = Native.CreatePopupMenu();
         AddItem(submenu, Command(MenuCommand.Show), texts.Show, entry.Visible);
         AddSeparator(submenu);
@@ -57,8 +58,8 @@ internal static class StripMenu
         AddItem(submenu, Command(MenuCommand.Mode + (int)DisplayMode.Graph), texts.Graph, entry.Mode == DisplayMode.Graph, radio: true, enabled: hasGraph);
         AddItem(submenu, Command(MenuCommand.Mode + (int)DisplayMode.Both), texts.NumberAndGraph, entry.Mode == DisplayMode.Both, radio: true, enabled: hasGraph);
         AddSeparator(submenu);
-        AddItem(submenu, Command(MenuCommand.Left), texts.MoveLeft, false, enabled: settings.CanMove(entry.Id, -1));
-        AddItem(submenu, Command(MenuCommand.Right), texts.MoveRight, false, enabled: settings.CanMove(entry.Id, 1));
+        AddItem(submenu, Command(MenuCommand.Left), stacked ? texts.MoveUp : texts.MoveLeft, false, enabled: settings.CanMove(entry.Id, -1));
+        AddItem(submenu, Command(MenuCommand.Right), stacked ? texts.MoveDown : texts.MoveRight, false, enabled: settings.CanMove(entry.Id, 1));
         if (entry.Metric is null)
         {
             AddSeparator(submenu);
