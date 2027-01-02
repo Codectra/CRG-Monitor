@@ -17,7 +17,7 @@ The load and temperature of the CPU, GPU, RAM and drive, right on the taskbar of
 - **Your look:** 5 layouts, 3 widths, 5 graph types and 5 color sets, for dark and light taskbars.
 - **On the taskbar or off it:** with a full taskbar, let the strip float in any corner of any screen, horizontally or vertically.
 - **14 languages.**
-- **Updates in one click,** signed by the author. Nothing installs by itself.
+- **Updates in one click,** signed by the author. It looks for them once a day, or when you ask it to. Nothing installs by itself.
 - **No telemetry.** It only asks GitHub for a new version, and you can turn even that off.
 
 ## Installation

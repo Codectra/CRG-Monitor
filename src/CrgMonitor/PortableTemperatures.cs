@@ -82,7 +82,7 @@ internal static class TemperatureStart
     public static int Run(string strip, MenuTexts texts)
     {
         bool hasDriver = File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "PawnIO", "PawnIOLib.dll"));
-        return Run(hasDriver, () => Ask(texts.DriverNeeded), () => InstallDriver(texts), () => StartReader(strip));
+        return Run(hasDriver, () => Message.Ask(texts.DriverNeeded), () => InstallDriver(texts), () => StartReader(strip));
     }
 
     internal static int Run(bool hasDriver, Func<bool> ask, Func<bool> installDriver, Func<bool> read)
@@ -95,8 +95,6 @@ internal static class TemperatureStart
         return read() ? PortableTemperatures.Started : PortableTemperatures.Refused;
     }
 
-    private static bool Ask(string question) =>
-        Native.MessageBoxW(0, question, "CRG Monitor", Native.MB_YESNO | Native.MB_ICONQUESTION | Native.MB_SETFOREGROUND) == Native.IDYES;
 
     /// <summary>False when the user refused the rights, or when it did not work. That is said at once.</summary>
     private static bool InstallDriver(MenuTexts texts)
@@ -122,7 +120,7 @@ internal static class TemperatureStart
         catch (Exception e)
         {
             ErrorLog.Write(e);
-            Native.MessageBoxW(0, texts.DriverFailed, "CRG Monitor", Native.MB_ICONWARNING | Native.MB_SETFOREGROUND);
+            Message.Warn(texts.DriverFailed);
             return false;
         }
     }

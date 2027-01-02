@@ -7,13 +7,12 @@ internal static class StripMenu
 {
     /// <summary>The caller has to destroy the menu, and the marks only after it.</summary>
     /// <param name="newVersion">Null when there is nothing to update to.</param>
+    /// <param name="canUpdate">False while a check or an update runs.</param>
     public static nint Create(AppSettings settings, SensorReading[] sensors, MenuMarks marks, bool autostart, Version? newVersion = null, bool canUpdate = true)
     {
         var texts = MenuTexts.For(settings.Language);
         nint menu = Native.CreatePopupMenu();
         for (int i = 0; i < settings.Entries.Count; i++) WriteEntry(menu, i, settings, marks);
-        AddItem(menu, MenuCommand.Temperatures, texts.Temperatures, settings.ShowTemperatures);
-        if (PortableTemperatures.IsOffered(settings.AdminTemperatures)) AddItem(menu, MenuCommand.AdminTemperatures, texts.AdminTemperatures, settings.AdminTemperatures);
         AddSensors(menu, settings, sensors, texts);
         AddSeparator(menu);
         AddChoices<StripPlacement>(menu, texts.Placement, MenuCommand.Placement, texts.Name, settings.Placement);
@@ -27,12 +26,16 @@ internal static class StripMenu
             AddItem(refresh, MenuCommand.Refresh + seconds, $"{seconds} s", settings.RefreshSeconds == seconds, radio: true);
         Native.AppendMenuW(menu, Native.MF_POPUP, refresh, texts.Refresh);
         AddChoices<Language>(menu, texts.LanguageMenu, MenuCommand.Language, MenuTexts.OwnName, settings.Language);
+        AddSeparator(menu);
+        AddItem(menu, MenuCommand.Temperatures, texts.Temperatures, settings.ShowTemperatures);
+        if (PortableTemperatures.IsOffered(settings.AdminTemperatures)) AddItem(menu, MenuCommand.AdminTemperatures, texts.AdminTemperatures, settings.AdminTemperatures);
         AddItem(menu, MenuCommand.Autostart, texts.Autostart, autostart);
         AddItem(menu, MenuCommand.CheckForUpdates, texts.CheckForUpdates, settings.CheckForUpdates);
         AddSeparator(menu);
         AddItem(menu, MenuCommand.Report, texts.PcDetails, false);
         AddItem(menu, MenuCommand.Version, "CRG Monitor " + Update.CurrentVersionText, false, enabled: false);
-        if (newVersion is not null)
+        if (newVersion is null) AddItem(menu, MenuCommand.CheckNow, texts.CheckNow, false, enabled: canUpdate);
+        else
         {
             AddItem(menu, MenuCommand.Update, string.Format(texts.UpdateTo, newVersion.ToString(3)), false, enabled: canUpdate);
             Native.SetMenuDefaultItem(menu, MenuCommand.Update, 0); // bold

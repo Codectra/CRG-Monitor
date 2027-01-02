@@ -5,6 +5,7 @@ AppDomain.CurrentDomain.UnhandledException += (_, e) => ErrorLog.Write((Exceptio
 
 if (args.Contains("--probe")) return Probe();
 if (args.Contains(Updater.FindArgument)) return new Update().Find() ? 0 : 1;
+if (args.Contains(Updater.CheckArgument)) return new Update().Check(MenuTexts.For(SettingsStore.Load().Language), Message.Tell, Message.Warn, Message.Ask, InstallUpdate);
 if (args.Contains(Updater.InstallArgument)) return InstallUpdate();
 if (args is [PortableTemperatures.StartArgument, var strip]) return TemperatureStart.Run(strip, MenuTexts.For(SettingsStore.Load().Language));
 if (args.Contains("--quit") || args.Contains("--uninstall"))
@@ -25,10 +26,10 @@ if (AppData.IsPortable)
     if (!first)
     {
         // The strip that is there can belong to an installed copy with other settings.
-        Warn(string.Format(texts.AlreadyRunning, texts.Exit));
+        Message.Warn(string.Format(texts.AlreadyRunning, texts.Exit));
         return 0;
     }
-    if (!AppData.CanWrite(AppData.Folder)) Warn(texts.CannotSave + "\n\n" + AppData.Folder);
+    if (!AppData.CanWrite(AppData.Folder)) Message.Warn(texts.CannotSave + "\n\n" + AppData.Folder);
 }
 if (args.Contains("--installed") && !settings.FirstRunDone)
 {
@@ -53,12 +54,11 @@ static int InstallUpdate()
     catch (Exception e)
     {
         ErrorLog.Write(e);
-        Warn(MenuTexts.For(language).UpdateFailed);
+        Message.Warn(MenuTexts.For(language).UpdateFailed);
         return 1;
     }
 }
 
-static void Warn(string text) => Native.MessageBoxW(0, text, "CRG Monitor", Native.MB_ICONWARNING | Native.MB_SETFOREGROUND);
 
 // Prints five readings, to compare them with Task Manager.
 static int Probe()

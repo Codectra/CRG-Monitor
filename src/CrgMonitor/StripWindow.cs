@@ -456,6 +456,9 @@ internal sealed unsafe class StripWindow
             case MenuCommand.Autostart:
                 Autostart.Enabled = !Autostart.Enabled;
                 return;
+            case MenuCommand.CheckNow:
+                _updater.Check(Native.GetTickCount64());
+                return;
             case MenuCommand.Update:
                 _updater.Install(Native.GetTickCount64());
                 return;

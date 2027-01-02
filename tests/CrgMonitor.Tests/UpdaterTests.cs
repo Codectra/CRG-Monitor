@@ -135,6 +135,27 @@ public class UpdaterTests
         Assert.Equal(["--update", "--update"], _started);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Looks_at_once_when_the_user_asks_for_it(bool enabled)
+    {
+        var updater = Create();
+        updater.Tick(Start, enabled);
+        updater.Check(Start + 1);
+        updater.Check(Start + 2); // it is busy
+        Assert.Equal(["--check-update"], _started);
+        _file = New;
+        Finish(updater, Start + 3, enabled);
+        Assert.Equal(enabled ? New : null, updater.Available);
+
+        // The daily check starts to count again, and turned off it does not come back.
+        updater.Tick(Start + 24 * Hour, enabled);
+        Assert.Single(_started);
+        updater.Tick(Start + 3 + 24 * Hour, enabled);
+        Assert.Equal(enabled ? 2 : 1, _started.Count);
+    }
+
     [Fact]
     public void A_process_gets_its_arguments_and_returns_its_code()
     {
