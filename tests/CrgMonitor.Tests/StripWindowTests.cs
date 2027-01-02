@@ -33,10 +33,9 @@ public class StripWindowTests
         RunningStrip.WaitUntil(() => IsNextToTheTray(strip, taskbar));
 
         // The PC wakes up, the theme and the resolution change.
-        strip.Post(Native.WM_POWERBROADCAST, Native.PBT_APMRESUMEAUTOMATIC);
-        strip.Post(SettingChange);
-        strip.Post(DisplayChange);
-        strip.Settle();
+        strip.Tell(Native.WM_POWERBROADCAST, Native.PBT_APMRESUMEAUTOMATIC);
+        strip.Tell(SettingChange);
+        strip.Tell(DisplayChange);
         Assert.True(IsNextToTheTray(strip, taskbar));
 
         strip.Close();
@@ -64,7 +63,7 @@ public class StripWindowTests
         using var taskbar = new FakeTaskbar();
         taskbar.Destroy();
         using var strip = new RunningStrip(new());
-        strip.Settle();
+        strip.Look();
         Assert.Equal(0, strip.Window);
         taskbar.Create();
         RunningStrip.WaitUntil(() => IsNextToTheTray(strip, taskbar));
@@ -76,14 +75,9 @@ public class StripWindowTests
         using var taskbar = new FakeTaskbar();
         using var strip = new RunningStrip(new());
         uint created = Native.RegisterWindowMessageW("TaskbarCreated");
-        void Restart()
-        {
-            strip.Post(created);
-            strip.Settle();
-        }
-        for (int i = 0; i < 5; i++) Restart();
+        for (int i = 0; i < 5; i++) strip.Tell(created);
         var before = Resources.Count();
-        for (int i = 0; i < 100; i++) Restart();
+        for (int i = 0; i < 100; i++) strip.Tell(created);
         var after = Resources.Count();
         Assert.InRange(after.Gdi, 0, before.Gdi + 5);
         Assert.InRange(after.User, 0, before.User + 5);
@@ -101,8 +95,7 @@ public class StripWindowTests
         using (var strip = new RunningStrip(new() { CheckForUpdates = false }, WithCount(() => off++)))
         {
             RunningStrip.WaitUntil(() => strip.IsVisible);
-            strip.Post(Native.WM_TIMER);
-            strip.Settle();
+            strip.Look();
         }
         Assert.Equal((1, 0), (on, off));
         AssertNoErrors();
@@ -138,15 +131,14 @@ public class StripWindowTests
         nint window = strip.Window;
         using (var taskbar = new FakeTaskbar())
         {
-            strip.Post(Native.WM_TIMER);
-            strip.Settle();
+            strip.Look();
             Assert.Equal(window, strip.Window);
         }
-        strip.Post(Native.WM_TIMER);
-        strip.Settle();
+        strip.Look();
         Assert.Equal(window, strip.Window);
-        strip.Post(Native.RegisterWindowMessageW("TaskbarCreated"));
-        RunningStrip.WaitUntil(IsAboveTheClock);
+        strip.Tell(Native.RegisterWindowMessageW("TaskbarCreated"));
+        Assert.Equal(window, strip.Window); // it is not blinking because of that
+        Assert.True(IsAboveTheClock());
         AssertNoErrors();
     }
 
@@ -155,7 +147,7 @@ public class StripWindowTests
     {
         Directory.CreateDirectory(TestSetup.Folder);
         File.Delete(TestSetup.Settings);
-        var settings = new AppSettings { Placement = StripPlacement.Horizontal };
+        var settings = new AppSettings { Placement = StripPlacement.Horizontal, DiskOffered = true };
         using var strip = new RunningStrip(settings);
         RunningStrip.WaitUntil(() => strip.IsVisible);
         var before = strip.Place;
@@ -167,8 +159,7 @@ public class StripWindowTests
         Assert.NotEqual(FloatingSpot.Default, settings.Spot);
 
         strip.MoveTo(Beside(Middle(after), 100, 100)); // nobody holds it any more
-        strip.Post(Native.WM_TIMER);
-        strip.Settle();
+        strip.Look();
         Assert.Equal(after, strip.Place);
         AssertNoErrors();
     }
@@ -176,7 +167,7 @@ public class StripWindowTests
     [Fact]
     public void Close_to_a_corner_it_jumps_into_it_and_never_leaves_the_screen()
     {
-        using var strip = new RunningStrip(new() { Placement = StripPlacement.Vertical }, screens: new() { All = [FakeScreens.Main] });
+        using var strip = new RunningStrip(new() { Placement = StripPlacement.Vertical, DiskOffered = true }, screens: new() { All = [FakeScreens.Main] });
         RunningStrip.WaitUntil(() => strip.IsVisible);
         var start = strip.Place;
         Drag(strip, MainWork.Left - start.Left + 15, MainWork.Top - start.Top + 15);
@@ -207,7 +198,7 @@ public class StripWindowTests
     public void On_another_screen_it_takes_its_scaling_and_returns_to_the_main_one_when_that_is_gone()
     {
         var screens = new FakeScreens();
-        var settings = new AppSettings { Placement = StripPlacement.Horizontal };
+        var settings = new AppSettings { Placement = StripPlacement.Horizontal, DiskOffered = true };
         using var strip = new RunningStrip(settings, screens: screens);
         RunningStrip.WaitUntil(() => strip.IsVisible);
         var start = strip.Place;
@@ -223,18 +214,15 @@ public class StripWindowTests
         Assert.Equal(FakeScreens.Second.Name, settings.Spot.Screen);
 
         screens.All = [FakeScreens.Main];
-        strip.Post(Native.WM_TIMER);
-        strip.Settle();
+        strip.Look();
         Assert.Equal((MainWork.Right - 8, MainWork.Top + 8, start.Height), (strip.Place.Right, strip.Place.Top, strip.Place.Height));
 
         screens.All = [FakeScreens.Main, FakeScreens.Second];
-        strip.Post(Native.WM_TIMER);
-        strip.Settle();
+        strip.Look();
         Assert.Equal(there, strip.Place);
 
         screens.All = []; // all of them are off
-        strip.Post(Native.WM_TIMER);
-        strip.Settle();
+        strip.Look();
         AssertNoErrors();
     }
 
@@ -255,6 +243,92 @@ public class StripWindowTests
         settings.Placement = StripPlacement.Taskbar;
         RunningStrip.WaitUntil(() => IsNextToTheTray(strip, taskbar));
         AssertNoErrors();
+    }
+
+    [Fact]
+    public void A_strip_that_disappears_during_dragging_remembers_where_it_was()
+    {
+        Directory.CreateDirectory(TestSetup.Folder);
+        File.Delete(TestSetup.Settings);
+        var settings = new AppSettings { Placement = StripPlacement.Horizontal, DiskOffered = true };
+        using var strip = new RunningStrip(settings);
+        RunningStrip.WaitUntil(() => strip.IsVisible);
+        var hand = Middle(strip.Place);
+        strip.Press(hand);
+        strip.MoveTo(Beside(hand, -700, -300));
+        settings.Placement = StripPlacement.Taskbar; // and there is no taskbar
+        strip.Look();
+        Assert.Equal(0, strip.Window);
+        Assert.NotEqual(FloatingSpot.Default, settings.Spot);
+        Assert.Equal(settings.Spot, SettingsStore.Load().Spot);
+        AssertNoErrors();
+    }
+
+    [Fact]
+    public void A_floating_strip_hides_while_an_app_covers_its_screen_also_when_the_user_works_on_another_one()
+    {
+        nint active = 0;
+        using var strip = new RunningStrip(new() { Placement = StripPlacement.Horizontal }, activeWindow: () => Volatile.Read(ref active));
+        RunningStrip.WaitUntil(() => strip.IsVisible);
+        bool IsVisibleWith(nint window)
+        {
+            Volatile.Write(ref active, window);
+            strip.Look();
+            return strip.IsVisible;
+        }
+        using var film = new OtherWindow(FakeScreens.Main.Area);
+        using var besides = new OtherWindow(FakeScreens.Second.Area);
+        using var above = new OtherWindow(new(-19900, -19900, -19000, -19200));
+        film.PutBehind(above);
+        Assert.True(IsVisibleWith(besides.Handle)); // that one covers only the other screen
+        Assert.False(IsVisibleWith(film.Handle));
+        Assert.False(IsVisibleWith(besides.Handle));
+        Assert.False(IsVisibleWith(0)); // for a moment no window is active
+
+        // Another window gets in front of the film, and then only the desktop behind it is active.
+        Assert.True(IsVisibleWith(above.Handle));
+        Assert.False(IsVisibleWith(film.Handle));
+        above.PutBehind(film);
+        Assert.False(IsVisibleWith(above.Handle));
+
+        film.MoveToAnotherDesktop(true);
+        Assert.True(IsVisibleWith(besides.Handle));
+        film.MoveToAnotherDesktop(false);
+        Assert.False(IsVisibleWith(film.Handle));
+        Native.ShowWindow(film.Handle, Native.SW_HIDE);
+        Assert.True(IsVisibleWith(besides.Handle));
+        Native.ShowWindow(film.Handle, Native.SW_SHOWNOACTIVATE);
+        Assert.False(IsVisibleWith(film.Handle));
+        film.Dispose();
+        Assert.True(IsVisibleWith(besides.Handle));
+        AssertNoErrors();
+    }
+
+    [Fact]
+    public void While_it_is_dragged_over_a_covered_screen_the_strip_can_be_seen()
+    {
+        using var film = new OtherWindow(FakeScreens.Second.Area);
+        using var strip = new RunningStrip(new() { Placement = StripPlacement.Horizontal, DiskOffered = true }, activeWindow: () => film.Handle);
+        RunningStrip.WaitUntil(() => strip.IsVisible);
+        var hand = Middle(strip.Place);
+        strip.Press(hand);
+        hand = Middle(FakeScreens.Second.Area);
+        strip.MoveTo(hand);
+        strip.Look();
+        Assert.True(strip.IsVisible);
+        strip.Release(hand);
+        strip.Look();
+        Assert.False(strip.IsVisible);
+        AssertNoErrors();
+    }
+
+    [Fact]
+    public void A_screen_is_known_by_its_monitor_and_not_by_a_number_that_windows_can_give_to_another_one()
+    {
+        Assert.Equal(@"\\.\DISPLAY99", Screens.NameOf(@"\\.\DISPLAY99")); // without a monitor there is nothing better
+        var names = Enumerable.Range(1, 16).Select(i => Screens.NameOf(@"\\.\DISPLAY" + i)).Where(name => !name.StartsWith(@"\\.\")).ToArray();
+        Assert.All(names, name => Assert.StartsWith(@"\\?\DISPLAY#", name));
+        Assert.Equal(names.Length, names.Distinct().Count());
     }
 
     [Fact]

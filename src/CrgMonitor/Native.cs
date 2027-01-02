@@ -53,6 +53,15 @@ internal unsafe struct MonitorInfoEx
 }
 
 [StructLayout(LayoutKind.Sequential)]
+internal unsafe struct DisplayDevice
+{
+    public int Size;
+    public fixed char Name[32], Text[128];
+    public uint Flags;
+    public fixed char Id[128], Key[128];
+}
+
+[StructLayout(LayoutKind.Sequential)]
 internal struct BitmapInfoHeader
 {
     public int Size, Width, Height;
@@ -148,7 +157,7 @@ internal static unsafe partial class Native
     public const uint WS_POPUP = 0x80000000, WS_EX_TOPMOST = 0x8, WS_EX_TOOLWINDOW = 0x80, WS_EX_LAYERED = 0x80000, WS_EX_NOACTIVATE = 0x8000000;
     public const uint WS_CAPTION = 0xC00000;
     public const int GWL_STYLE = -16, SW_HIDE = 0, SW_SHOWNOACTIVATE = 4;
-    public const uint GW_HWNDPREV = 3, SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOACTIVATE = 0x10;
+    public const uint GW_HWNDPREV = 3, DWMWA_CLOAKED = 14, SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOACTIVATE = 0x10;
     public const nint HWND_TOPMOST = -1;
     public const uint ULW_ALPHA = 2;
     public const uint MF_STRING = 0, MF_GRAYED = 0x1, MF_CHECKED = 0x8, MF_POPUP = 0x10, MF_SEPARATOR = 0x800, MFT_RADIOCHECK = 0x200, MF_BYPOSITION = 0x400;
@@ -217,6 +226,12 @@ internal static unsafe partial class Native
     [LibraryImport("user32")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool EnumDisplayMonitors(nint dc, nint clip, delegate* unmanaged<nint, nint, Rect*, nint*, int> callback, nint* parameter);
+    [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool EnumDisplayDevicesW(string device, uint index, DisplayDevice* found, uint flags);
+    /// <summary>Zero when it succeeds.</summary>
+    [LibraryImport("dwmapi")]
+    public static partial int DwmGetWindowAttribute(nint hwnd, uint attribute, int* value, int size);
     /// <summary>Zero when it succeeds.</summary>
     [LibraryImport("shcore")]
     public static partial int GetDpiForMonitor(nint monitor, int type, out uint dpiX, out uint dpiY);

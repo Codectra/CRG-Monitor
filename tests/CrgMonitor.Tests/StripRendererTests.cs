@@ -150,6 +150,17 @@ public unsafe class StripRendererTests
         Assert.InRange(Draw(renderer, settings, Values, height).Height, height * 0.85, height);
     }
 
+    [Theory]
+    [InlineData(900)]
+    [InlineData(600)]
+    public void A_horizontal_strip_with_many_items_shrinks_to_the_width_of_the_screen(int width)
+    {
+        var settings = new AppSettings { Placement = StripPlacement.Horizontal };
+        for (int i = 1; i <= AppSettings.MaxAdded; i++) settings.Add(SensorId.Board(i), "Long name");
+        using var renderer = new StripRenderer();
+        Assert.InRange(renderer.Draw(settings, Values, Wave, 2000, width, 144, lightTheme: false).Width, width * 0.7, width);
+    }
+
     [Fact]
     public void A_floating_strip_with_everything_hidden_is_a_dot_on_a_panel()
     {

@@ -68,10 +68,10 @@ internal sealed unsafe class StripRenderer : IDisposable
         // On a taskbar lower than the standard one everything shrinks to fit.
         if (!floating) scale = Math.Min(scale, height / (StripLayout.ContentHeight + 2 * MinimumMargin));
         var plan = Plan();
-        // So does a vertical strip with many items on a low screen. Rounding can make it a bit higher again.
-        while (floating && plan.Height > height && scale > SmallestScale)
+        // So does a floating strip with many items on a small screen. Rounding can make it a bit larger again.
+        while (floating && (plan.Height > height || plan.Width > width) && scale > SmallestScale)
         {
-            scale *= Math.Min(0.99, (double)height / plan.Height);
+            scale *= Math.Min(0.99, Math.Min((double)height / plan.Height, (double)width / plan.Width));
             plan = Plan();
         }
         EnsureBitmap(plan.Width, plan.Height);

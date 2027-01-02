@@ -41,7 +41,7 @@ public readonly record struct ScreenEdge(bool Far, int Distance)
 }
 
 /// <summary>The place of a floating strip.</summary>
-/// <param name="Screen">The name that Windows gives to the screen. Empty for the main one, whichever it is.</param>
+/// <param name="Screen">The name of the screen. Empty for the main one, whichever it is.</param>
 public readonly record struct FloatingSpot(string Screen, ScreenEdge Horizontal, ScreenEdge Vertical)
 {
     /// <summary>In the corner above the clock, close to where the strip was on the taskbar.</summary>

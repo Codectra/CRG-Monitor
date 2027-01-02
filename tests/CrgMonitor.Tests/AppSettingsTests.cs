@@ -175,7 +175,7 @@ public class AppSettingsTests
     {
         foreach (var placement in Enum.GetValues<StripPlacement>())
             Assert.Equal(placement, AppSettings.Parse(new AppSettings { Placement = placement }.Serialize()).Placement);
-        foreach (var spot in new FloatingSpot[] { FloatingSpot.Default, new("", new(false, 8), new(true, 250)), new(@"\\.\DISPLAY2", new(true, 0), new(false, 1200)), new("a;b=c", new(true, 1), new(true, 2)) })
+        foreach (var spot in new FloatingSpot[] { FloatingSpot.Default, new("", new(false, 8), new(true, 250)), new(@"\\?\DISPLAY#ABC1234#5&1a2b3c4d&0&UID256#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}", new(true, 0), new(false, 1200)), new("a;b=c", new(true, 1), new(true, 2)) })
             Assert.Equal(spot, AppSettings.Parse(new AppSettings { Spot = spot }.Serialize()).Spot);
     }
 
