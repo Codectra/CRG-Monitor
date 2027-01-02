@@ -15,9 +15,20 @@ if (args.Contains("--quit") || args.Contains("--uninstall"))
 }
 
 using var instance = new Mutex(true, @"Local\CrgMonitor", out bool first);
-if (!first) return 0;
+if (!first && !AppData.IsPortable) return 0;
 
 var settings = SettingsStore.Load();
+if (AppData.IsPortable)
+{
+    var texts = MenuTexts.For(settings.Language);
+    if (!first)
+    {
+        // The strip that is there can belong to an installed copy with other settings.
+        Warn(string.Format(texts.AlreadyRunning, texts.Exit));
+        return 0;
+    }
+    if (!AppData.CanWrite(AppData.Folder)) Warn(texts.CannotSave + "\n\n" + AppData.Folder);
+}
 if (args.Contains("--installed") && !settings.FirstRunDone)
 {
     Autostart.Enabled = true;
@@ -41,10 +52,12 @@ static int InstallUpdate()
     catch (Exception e)
     {
         ErrorLog.Write(e);
-        Native.MessageBoxW(0, MenuTexts.For(language).UpdateFailed, "CRG Monitor", Native.MB_ICONWARNING | Native.MB_SETFOREGROUND);
+        Warn(MenuTexts.For(language).UpdateFailed);
         return 1;
     }
 }
+
+static void Warn(string text) => Native.MessageBoxW(0, text, "CRG Monitor", Native.MB_ICONWARNING | Native.MB_SETFOREGROUND);
 
 // Prints five readings, to compare them with Task Manager.
 static int Probe()

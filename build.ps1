@@ -1,4 +1,4 @@
-# Runs the tests, compiles both programs and, if Inno Setup 6 is installed or unpacked in tools\inno-setup, builds the installer.
+# Runs the tests, compiles both programs, packs the portable version and, if Inno Setup 6 is installed or unpacked in tools\inno-setup, builds the installer.
 param([switch] $SkipTests)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -14,5 +14,13 @@ if ((Get-Content src\CrgMonitor.Core\UpdateKey.cs -Raw) -match 'Public = "";') {
 if (-not $SkipTests) { Invoke-Checked dotnet test, tests/CrgMonitor.Tests }
 Invoke-Checked dotnet publish, src/CrgMonitor, -c, Release, -o, artifacts/app
 Invoke-Checked dotnet publish, src/CrgMonitor.TempService, -c, Release, -o, artifacts/service
+
+# The portable version is the same program. Its name tells it to keep its data next to itself.
+$portable = (New-Item artifacts\portable -ItemType Directory).FullName
+Copy-Item artifacts\app\CrgMonitor.exe "$portable\CrgMonitorPortable.exe"
+Copy-Item LICENSE "$portable\LICENSE.txt"
+Copy-Item installer\portable-readme.txt "$portable\README.txt"
+Compress-Archive "$portable\*" artifacts\CrgMonitorPortable.zip
+
 $iscc = Get-Item "tools\inno-setup\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($iscc) { Invoke-Checked $iscc.FullName installer\CrgMonitor.iss } else { Write-Warning 'Inno Setup 6 is not installed, skipping the installer.' }

@@ -54,6 +54,21 @@ public class MenuTextsTests
     public void Support_names_the_program(Language language) =>
         Assert.Contains("CRG Monitor", MenuTexts.For(language).Support);
 
+    /// <summary>What a portable copy has to say at its start.</summary>
+    [Fact]
+    public void Problems_of_a_portable_copy_are_explained_in_every_language()
+    {
+        foreach (var language in Enum.GetValues<Language>())
+        {
+            var texts = MenuTexts.For(language);
+            Assert.Contains("CRG Monitor", texts.AlreadyRunning);
+            Assert.Contains("{0}", texts.AlreadyRunning); // the name of the last item of the menu
+            Assert.Contains("CRG Monitor", texts.CannotSave);
+        }
+        AllDifferent(Enum.GetValues<Language>().Select(language => MenuTexts.For(language).AlreadyRunning));
+        AllDifferent(Enum.GetValues<Language>().Select(language => MenuTexts.For(language).CannotSave));
+    }
+
     [Theory]
     [MemberData(nameof(Languages))]
     public void The_language_menu_can_be_found_from_any_language(Language language) =>

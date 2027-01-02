@@ -37,6 +37,8 @@ jobs:
         run: ./installer/winget-manifest.ps1
       - name: Install, reinstall and remove the program
         run: ./installer/test-install.ps1
+      - name: Try the portable version
+        run: ./installer/test-portable.ps1
       - name: Update the program from a pretend server
         if: matrix.os == 'windows-latest'
         run: ./installer/test-update.ps1

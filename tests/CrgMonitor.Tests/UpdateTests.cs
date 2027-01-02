@@ -66,6 +66,24 @@ public sealed class UpdateTests : IDisposable
         Assert.All(_server.Requests, request => Assert.Contains("User-Agent: CrgMonitor\n", request));
     }
 
+    /// <summary>The installer would close the portable copy and put an installed one next to it.</summary>
+    [Fact]
+    public void A_portable_copy_opens_the_page_of_the_release_and_never_runs_the_installer()
+    {
+        _server.Publish("1.1.0", Setup);
+        var opened = new List<string>();
+        bool opens = true;
+        var update = new Update(_server.Address, TestKey.Public, Current, (_, _) => throw new InvalidOperationException("The installer was started."), page => { opened.Add(page); return opens; });
+        Assert.True(update.Find());
+        Assert.Equal(new(1, 1, 0), update.Available?.Version);
+        update.Install(Language.Slovak);
+        Assert.Equal([_server.Address + "latest"], opened);
+        Assert.DoesNotContain(_server.Requests, request => request.Contains("Setup"));
+        Assert.False(Directory.Exists(Downloads));
+        opens = false;
+        Assert.ThrowsAny<IOException>(() => update.Install(Language.Slovak));
+    }
+
     [Theory]
     [InlineData("1.0.0", "1.0.0", false)]
     [InlineData("1.0.0", "0.9.9", false)]

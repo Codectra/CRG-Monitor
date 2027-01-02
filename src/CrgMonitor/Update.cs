@@ -10,7 +10,8 @@ namespace CrgMonitor;
 /// </summary>
 /// <param name="releases">The address of the releases, with a slash at the end.</param>
 /// <param name="run">Runs the installer with arguments and waits for its end. False when it cannot be started.</param>
-internal sealed class Update(Uri releases, string publicKey, Version current, Func<string, string, bool> run)
+/// <param name="openPage">Opens a web page. A portable copy has it instead of the installer, which would put an installed copy next to it.</param>
+internal sealed class Update(Uri releases, string publicKey, Version current, Func<string, string, bool> run, Func<string, bool>? openPage = null)
 {
     private const string SetupName = "CrgMonitorSetup.exe";
     private const int MaxSetupLength = 64 * 1024 * 1024, NotFound = 404, FileSeconds = 60, SetupSeconds = 15 * 60;
@@ -22,7 +23,7 @@ internal sealed class Update(Uri releases, string publicKey, Version current, Fu
 
     public static readonly string CurrentVersionText = CurrentVersion.ToString(3);
 
-    public Update() : this(new("https://github.com/Codectra/CRG-Monitor/releases/"), UpdateKey.Public, CurrentVersion, RunSetup) { }
+    public Update() : this(new("https://github.com/Codectra/CRG-Monitor/releases/"), UpdateKey.Public, CurrentVersion, RunSetup, AppData.IsPortable ? Native.OpenInBrowser : null) { }
 
     /// <summary>The newer version found by the last check, if there is one.</summary>
     public UpdateInfo? Available
@@ -63,9 +64,15 @@ internal sealed class Update(Uri releases, string publicKey, Version current, Fu
     /// <summary>
     /// Downloads the installer of the newest version, checks it and runs it. Throws when anything is wrong.
     /// It returns only when the user has refused the administrator rights, otherwise the installer ends this process with the strip.
+    /// A portable copy only opens the page with the new version.
     /// </summary>
     public void Install(Language language)
     {
+        if (openPage is not null)
+        {
+            if (!openPage(new Uri(releases, "latest").AbsoluteUri)) throw new IOException("The page with the new version cannot be opened.");
+            return;
+        }
         if (!Find()) throw new IOException("The server with updates cannot be reached.");
         if (Available is not { } update) throw new IOException("There is no newer version.");
         Directory.CreateDirectory(SetupFolder);

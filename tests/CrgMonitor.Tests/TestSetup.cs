@@ -9,7 +9,8 @@ using Microsoft.Win32;
 /// <summary>Keeps the tests away from the settings, the autostart and the strip of the person who runs them.</summary>
 internal static class TestSetup
 {
-    public const string AutostartKey = @"Software\CrgMonitorTests";
+    /// <summary>Each process has its own, so that parts of the tests can run at the same time.</summary>
+    public static readonly string AutostartKey = @"Software\CrgMonitorTests" + Environment.ProcessId;
 
     public static readonly string Folder = Path.Combine(Path.GetTempPath(), "CrgMonitorTests-" + Guid.NewGuid().ToString("N"));
 
@@ -23,6 +24,8 @@ internal static class TestSetup
         Environment.SetEnvironmentVariable("CRG_DATA_DIR", Folder);
         Autostart.RunKey = AutostartKey;
         Autostart.ApprovedKey = AutostartKey + @"\Approved";
+        Autostart.ApprovedFolderKey = AutostartKey + @"\ApprovedFolder";
+        Autostart.StartupFolder = Path.Combine(Folder, "Startup");
         AppDomain.CurrentDomain.ProcessExit += (_, _) =>
         {
             if (Directory.Exists(Folder)) Directory.Delete(Folder, recursive: true);
