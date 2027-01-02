@@ -45,6 +45,7 @@ Right-click the strip:
 - **Placement:** on the taskbar at the left, in the center or at the right, always in the closest free place between the icons, or floating, horizontal or vertical. On a taskbar at the left or right edge of the screen the strip shows numbers below each other. Drag a floating strip with the left button, close to an edge or a corner it snaps to it. It stays above other windows and hides while an app covers the whole screen.
 - **Width:** narrow leaves room for icons, wide has longer graphs. If there is less room between the icons, or the strip would take over 40 % of the taskbar, it narrows itself.
 - **Look, Graph type, Colors:** see the picture. Any colors go with any graph type.
+- **Finding your look:** point at a look, graph type, width or colors and the strip shows it at once. A click keeps it and leaves the menu open, so you can go on with the next one.
 
 Settings are in `%LOCALAPPDATA%\CrgMonitor\settings.ini`, those of the portable version in `data\settings.ini` next to it.
 

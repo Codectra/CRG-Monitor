@@ -51,6 +51,8 @@ internal sealed unsafe class StripWindow
     /// <summary>Where the mouse holds the strip, from its corner. Null when it does not.</summary>
     private Point? _grip;
     private bool _visible, _lightTheme, _asking, _dragged;
+    /// <summary>The look that is highlighted in the open menu, so the strip shows it although nobody has chosen it yet. Zero when there is none.</summary>
+    private int _tried;
     /// <summary>When a strip on the taskbar appears also without knowing its buttons.</summary>
     private long _showAt = Environment.TickCount64 + FirstButtonsMs;
 
@@ -154,6 +156,10 @@ internal sealed unsafe class StripWindow
                 return true;
             case ButtonsMoved:
                 UpdatePlacement();
+                return true;
+            case Native.WM_MENUSELECT:
+                // For an item that opens a submenu the number is only its position. A menu that closes has all the flags.
+                Try((wParam >> 16 & Native.MF_POPUP) == 0 ? (ushort)wParam : 0);
                 return true;
             case SampleReady:
                 if (Interlocked.Exchange(ref _pending, null) is { } snapshot) Show(snapshot);
@@ -365,18 +371,37 @@ internal sealed unsafe class StripWindow
         _visible = false;
     }
 
+    /// <summary>Shows a look from the menu on the strip. Anything else brings back the chosen one.</summary>
+    private void Try(int command)
+    {
+        if (!MenuCommand.IsAppearance(command)) command = 0;
+        if (command == _tried) return;
+        _tried = command;
+        Redraw();
+    }
+
+    /// <summary>The settings with the look that the user tries now.</summary>
+    private AppSettings Shown()
+    {
+        if (_tried == 0) return _settings;
+        var settings = AppSettings.Parse(_settings.Serialize());
+        MenuCommand.Apply(settings, _tried, [], (_, _) => null, out _);
+        return settings;
+    }
+
     private void Redraw()
     {
         if (_strip == 0 || !_visible) return;
+        var settings = Shown();
         var (placement, space, dpi, tray, buttons, spot) = _place;
-        Size Draw(int free) => _renderer.Draw(_settings, _snapshot, HistoryOf, space.Height, space.Width, dpi, _lightTheme, news: _updater.Available is not null, free);
+        Size Draw(int free) => _renderer.Draw(settings, _snapshot, HistoryOf, space.Height, space.Width, dpi, _lightTheme, news: _updater.Available is not null, free);
         Size size;
         Point position;
         if (placement.IsOnTaskbar())
         {
             // The only place where the strip surely covers neither the Start button nor an app.
             if (buttons?.AreOn(space) != true) placement = StripPlacement.TaskbarEnd;
-            var free = FreePart(placement, space, tray, buttons, _renderer.Least(_settings, space.Height, space.Width, dpi));
+            var free = FreePart(placement, space, tray, buttons, _renderer.Least(settings, space.Height, space.Width, dpi));
             size = Draw(free.Length);
             position = StripRenderer.IsAtSide(space.Height, space.Width)
                 ? new(space.Left, space.Top + free.Place(placement, size.Height, space.Height))
@@ -471,17 +496,31 @@ internal sealed unsafe class StripWindow
         {
             Native.GetCursorPos(out var cursor);
             Native.SetForegroundWindow(_controller); // Without this the menu would not close on a click elsewhere.
-            using var drag = new MenuDrag(menu, _settings.Entries.Count, marks.GripReach, (from, to) =>
+            var drag = new MenuDrag(menu, _settings.Entries.Count, marks.GripReach, (from, to) =>
             {
                 dragged = true;
                 _settings.MoveTo(from, to);
                 for (int i = Math.Min(from, to); i <= Math.Max(from, to); i++) StripMenu.WriteEntry(menu, i, _settings, marks, side, replace: true);
                 Redraw();
             });
-            command = Native.TrackPopupMenuEx(menu,
-                Native.TPM_RETURNCMD | Native.TPM_NONOTIFY | Native.TPM_RIGHTBUTTON | Native.TPM_BOTTOMALIGN, cursor.X, cursor.Y, _controller, 0);
+            var choices = new MenuChoices(menu, choice =>
+            {
+                Try(0); // A tap does not always highlight the item first.
+                Execute(choice, sensors);
+                StripMenu.Refresh(menu, _settings, marks, side);
+            });
+            using var filter = new MenuFilter(drag.Handle, choices.Handle);
+            // Next to the strip and not over it, so that the user sees the looks on it.
+            var limits = new MenuLimits { Size = sizeof(MenuLimits) };
+            Native.GetWindowRect(_strip, out limits.Exclude);
+            uint direction = limits.Exclude.Width > limits.Exclude.Height ? Native.TPM_VERTICAL : 0;
+            command = Native.TrackPopupMenuEx(menu, Native.TPM_RETURNCMD | Native.TPM_RIGHTBUTTON | Native.TPM_BOTTOMALIGN | direction, cursor.X, cursor.Y, _controller, (nint)(&limits));
         }
-        finally { Native.DestroyMenu(menu); }
+        finally
+        {
+            Native.DestroyMenu(menu);
+            Try(0);
+        }
         if (dragged) SettingsStore.Save(_settings);
         if (command != 0) Execute(command, sensors);
     }

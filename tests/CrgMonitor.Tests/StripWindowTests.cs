@@ -106,6 +106,36 @@ public class StripWindowTests
         AssertNoErrors();
     }
 
+    /// <summary>The strip gets the messages that Windows sends while a menu is open.</summary>
+    [Fact]
+    public void The_highlighted_look_is_on_the_strip_at_once_but_only_until_the_highlight_moves_away()
+    {
+        const uint submenu = 0x10, closed = 0xFFFF;
+        using var taskbar = new FakeTaskbar();
+        var settings = new AppSettings { DiskOffered = true };
+        string before = settings.Serialize();
+        using var strip = new RunningStrip(settings);
+        RunningStrip.WaitUntil(() => strip.IsVisible);
+        int Highlight(int item, uint flags = 0)
+        {
+            strip.Tell(Native.WM_MENUSELECT, (nint)(flags << 16 | (uint)item));
+            return strip.Place.Width;
+        }
+        int normal = strip.Place.Width, narrow = MenuCommand.Width + (int)StripWidth.Narrow, wide = MenuCommand.Width + (int)StripWidth.Wide;
+        Assert.InRange(Highlight(narrow), 1, normal - 1);
+        Assert.InRange(Highlight(wide), normal + 1, 10_000);
+        strip.Look(); // the values go on meanwhile
+        Assert.InRange(strip.Place.Width, normal + 1, 10_000);
+
+        foreach (var (item, flags) in new[] { (MenuCommand.Temperatures, 0u), (narrow, submenu) /* only its position is the same number */, (0, closed) })
+        {
+            Highlight(wide);
+            Assert.Equal(normal, Highlight(item, flags));
+        }
+        Assert.Equal(before, settings.Serialize());
+        AssertNoErrors();
+    }
+
     /// <summary>Where the strip starts and ends on the taskbar.</summary>
     private static (int Start, int End) On(FakeTaskbar taskbar, RunningStrip strip)
     {

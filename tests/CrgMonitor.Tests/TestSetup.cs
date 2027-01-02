@@ -45,10 +45,15 @@ internal static class Repository
 /// <summary>A test that shows something on the screen, so it runs only on the build server.</summary>
 internal sealed class ServerFactAttribute : FactAttribute
 {
-    public ServerFactAttribute()
-    {
-        if (Environment.GetEnvironmentVariable("CI") != "true") Skip = "Shows a window, so it runs only on the build server.";
-    }
+    public static readonly string? Reason = Environment.GetEnvironmentVariable("CI") == "true" ? null : "Shows a window, so it runs only on the build server.";
+
+    public ServerFactAttribute() => Skip = Reason;
+}
+
+/// <summary>The same with data.</summary>
+internal sealed class ServerTheoryAttribute : TheoryAttribute
+{
+    public ServerTheoryAttribute() => Skip = ServerFactAttribute.Reason;
 }
 
 /// <summary>Counts what the process has borrowed from Windows.</summary>

@@ -321,6 +321,25 @@ public partial class StripMenuTests
         Assert.Equal(Describe(Read(settings)), Describe(rewritten));
     }
 
+    /// <summary>For example two looks have no graph, so its types and the graphs of the items turn gray.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void After_a_choice_an_open_menu_matches_a_new_one(bool side)
+    {
+        var settings = WithDisk();
+        WithMenu(settings, Sensors, (menu, marks) =>
+        {
+            foreach (int command in Enumerable.Range(0, MenuCommand.Placement).Where(MenuCommand.IsAppearance).SelectMany(command => (int[])[command, MenuCommand.Style]))
+            {
+                MenuCommand.Apply(settings, command, Sensors, (_, _) => null, out _);
+                StripMenu.Refresh(menu, settings, marks, side);
+                Assert.Equal(Describe(Read(settings, side: side)), Describe(ReadItems(menu)));
+            }
+            return 0;
+        }, side: side);
+    }
+
     [Fact]
     public void Opening_the_menu_again_and_again_leaves_nothing_behind()
     {
